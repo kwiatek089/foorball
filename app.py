@@ -1,121 +1,204 @@
 
 import streamlit as st
-import requests
 import pandas as pd
 import math
-from datetime import datetime, timedelta
+from datetime import datetime, date, time
 from zoneinfo import ZoneInfo
 from supabase import create_client
 
-st.set_page_config(page_title="Football AI", page_icon="⚽", layout="wide")
+# ==========================================
+# KONFIGURACJA
+# ==========================================
 
-API_URL = "https://v3.football.api-sports.io"
+st.set_page_config(
+    page_title="Football AI",
+    page_icon="⚽",
+    layout="wide"
+)
+
 WARSAW = ZoneInfo("Europe/Warsaw")
 
-LEAGUES = {
-    "Premier League 🇬🇧": 39,
-    "La Liga 🇪🇸": 140,
-    "Serie A 🇮🇹": 135,
-    "Bundesliga 🇩🇪": 78,
-    "Ligue 1 🇫🇷": 61,
-    "Ekstraklasa 🇵🇱": 106
+LEAGUES = [
+    "Premier League 🇬🇧",
+    "La Liga 🇪🇸",
+    "Serie A 🇮🇹",
+    "Bundesliga 🇩🇪",
+    "Ligue 1 🇫🇷",
+    "Ekstraklasa 🇵🇱"
+]
+
+# ==========================================
+# WYGLĄD – DOTYCHCZASOWY STYL
+# ==========================================
+
+st.markdown("""
+<style>
+.stApp {
+    background: #0b1220;
+    color: #ffffff;
 }
+section[data-testid="stSidebar"] {
+    background: #111c30;
+}
+div[data-testid="stMetric"] {
+    background: #14243b;
+    border: 1px solid #263d5c;
+    padding: 16px;
+    border-radius: 12px;
+}
+.stButton button {
+    background: #16a36a;
+    color: white;
+    border-radius: 10px;
+    border: none;
+    font-weight: bold;
+    min-height: 45px;
+}
+.stButton button:hover {
+    background: #118454;
+    color: white;
+}
+h1, h2, h3 {
+    color: #ffffff;
+}
+</style>
+""", unsafe_allow_html=True)
 
 st.title("⚽ FOOTBALL AI")
-st.write("Automatyczna analiza i prognozowanie meczów")
+st.caption("INTELIGENTNA ANALIZA MECZÓW | SYSTEM PROGNOZOWANIA")
 
-
-def get_headers():
-    return {"x-apisports-key": st.secrets["API_FOOTBALL_KEY"]}
-
-
-def api_get(endpoint, params):
-    response = requests.get(
-        f"{API_URL}/{endpoint}",
-        headers=get_headers(),
-        params=params,
-        timeout=30
-    )
-    response.raise_for_status()
-    data = response.json()
-    if data.get("errors"):
-        raise Exception(str(data["errors"]))
-    return data.get("response", [])
-
+# ==========================================
+# SUPABASE – HISTORIA
+# ==========================================
 
 @st.cache_resource
 def get_supabase():
-    return create_client(
-        st.secrets["SUPABASE_URL"],
-        st.secrets["SUPABASE_KEY"]
+    try:
+        url = st.secrets["SUPABASE_URL"].rstrip("/")
+        key = st.secrets["SUPABASE_KEY"]
+        return create_client(url, key)
+    except Exception:
+        return None
+
+
+def save_prediction(data):
+    db = get_supabase()
+    if db is None:
+        return False
+
+    try:
+        db.table("predictions").insert(data).execute()
+        return True
+    except Exception as error:
+        st.error(f"Błąd zapisu historii: {error}")
+        return False
+
+
+def load_history():
+    db = get_supabase()
+    if db is None:
+        return []
+
+    try:
+        result = (
+            db.table("predictions")
+            .select("*")
+            .order("created_at", desc=True)
+            .limit(200)
+            .execute()
+        )
+        return result.data or []
+    except Exception as error:
+        st.error(f"Błąd historii: {error}")
+        return []
+
+
+# ==========================================
+# MODEL POISSONA
+# ==========================================
+
+def poisson_probability(goals, expected):
+    if expected < 0:
+        return 0.0
+
+    return (
+        math.exp(-expected)
+        * expected ** goals
+        / math.factorial(goals)
     )
 
 
-def to_float(value):
-    if value is None:
-        return None
-    try:
-        return float(str(value).replace(",", ".").replace("%", "").strip())
-    except (ValueError, TypeError):
-        return None
+def percentage(value):
+    return f"{value * 100:.1f}%"
 
 
-def get_nested(data, *keys):
-    for key in keys:
-        if not isinstance(data, dict):
-            return None
-        data = data.get(key)
-    return data
+def calculate_model(home_scored, home_conceded,
+                    away_scored, away_conceded):
 
+    values = [
+        home_scored,
+        home_conceded,
+        away_scored,
+        away_conceded
+    ]
 
-def poisson_probability(goals, expected):
-    if expected is None or expected < 0:
-        return None
-    return math.exp(-expected) * expected ** goals / math.factorial(goals)
-
-
-def calculate_model(home_team, away_team):
-    home_scored = to_float(get_nested(home_team, "last_5", "goals", "for", "average"))
-    home_conceded = to_float(get_nested(home_team, "last_5", "goals", "against", "average"))
-    away_scored = to_float(get_nested(away_team, "last_5", "goals", "for", "average"))
-    away_conceded = to_float(get_nested(away_team, "last_5", "goals", "against", "average"))
-
-    values = [home_scored, home_conceded, away_scored, away_conceded]
-    if any(v is None for v in values):
+    if any(v < 0 or v > 10 for v in values):
         return None
 
     expected_home = (home_scored + away_conceded) / 2
     expected_away = (away_scored + home_conceded) / 2
 
-    home_probs = [poisson_probability(i, expected_home) for i in range(9)]
-    away_probs = [poisson_probability(i, expected_away) for i in range(9)]
+    home_probs = [
+        poisson_probability(i, expected_home)
+        for i in range(11)
+    ]
 
-    home_win = draw = away_win = btts = over_15 = over_25 = over_35 = 0
+    away_probs = [
+        poisson_probability(i, expected_away)
+        for i in range(11)
+    ]
+
+    home_win = 0
+    draw = 0
+    away_win = 0
+    btts = 0
+    over_15 = 0
+    over_25 = 0
+    over_35 = 0
     scores = []
 
-    for h in range(9):
-        for a in range(9):
-            probability = home_probs[h] * away_probs[a]
+    for h in range(11):
+        for a in range(11):
+            p = home_probs[h] * away_probs[a]
 
             if h > a:
-                home_win += probability
+                home_win += p
             elif h == a:
-                draw += probability
+                draw += p
             else:
-                away_win += probability
+                away_win += p
 
             if h > 0 and a > 0:
-                btts += probability
-            if h + a >= 2:
-                over_15 += probability
-            if h + a >= 3:
-                over_25 += probability
-            if h + a >= 4:
-                over_35 += probability
+                btts += p
 
-            scores.append((h, a, probability))
+            if h + a >= 2:
+                over_15 += p
+
+            if h + a >= 3:
+                over_25 += p
+
+            if h + a >= 4:
+                over_35 += p
+
+            scores.append((h, a, p))
 
     scores.sort(key=lambda x: x[2], reverse=True)
+
+    total = home_win + draw + away_win
+    if total > 0:
+        home_win /= total
+        draw /= total
+        away_win /= total
 
     return {
         "home_goals": expected_home,
@@ -131,386 +214,560 @@ def calculate_model(home_team, away_team):
     }
 
 
-def percentage(value):
-    if value is None:
-        return "Brak danych"
-    return f"{value * 100:.1f}%"
+# ==========================================
+# WYŚWIETLANIE ANALIZY
+# ==========================================
 
+def show_analysis(match):
 
-@st.cache_data(ttl=300)
-def get_upcoming_matches():
-    today = datetime.now(WARSAW).date()
-    now = datetime.now(WARSAW)
-    matches_by_id = {}
-
-    for day_number in range(2):
-        match_date = today + timedelta(days=day_number)
-
-        fixtures = api_get("fixtures", {
-            "date": match_date.isoformat(),
-            "timezone": "Europe/Warsaw"
-        })
-
-        for match in fixtures:
-            fixture = match.get("fixture", {})
-            league = match.get("league", {})
-
-            kickoff = datetime.fromisoformat(
-                fixture["date"].replace("Z", "+00:00")
-            ).astimezone(WARSAW)
-
-            if (
-                league.get("id") in list(LEAGUES.values())
-                and fixture.get("status", {}).get("short") == "NS"
-                and kickoff > now
-            ):
-                matches_by_id[fixture["id"]] = match
-
-    return sorted(
-        matches_by_id.values(),
-        key=lambda m: m["fixture"]["date"]
-    )
-
-
-@st.cache_data(ttl=3600)
-def get_prediction(fixture_id):
-    results = api_get("predictions", {"fixture": fixture_id})
-
-    if not results:
-        raise Exception("API nie zwróciło prognozy.")
-
-    return results[0]
-
-def show_analysis(prediction):
-    predictions = prediction.get("predictions", {})
-    percent = predictions.get("percent", {})
-    teams = prediction.get("teams", {})
-    home = teams.get("home", {})
-    away = teams.get("away", {})
-
-    home_name = home.get("name", "Gospodarze")
-    away_name = away.get("name", "Goście")
-
-    st.subheader(f"{home_name} – {away_name}")
-
-    st.markdown("### Prognoza API-Football")
-
-    col1, col2, col3 = st.columns(3)
-    with col1:
-        st.metric("1", percent.get("home", "Brak danych"))
-    with col2:
-        st.metric("X", percent.get("draw", "Brak danych"))
-    with col3:
-        st.metric("2", percent.get("away", "Brak danych"))
-
-    advice = predictions.get("advice")
-    if advice:
-        st.info(f"Wskazówka API: {advice}")
-
-    winner = predictions.get("winner", {})
-    if winner.get("name"):
-        st.write(f"**Faworyt API:** {winner['name']}")
-
-    st.markdown("### Forma drużyn")
-    col1, col2 = st.columns(2)
-
-    with col1:
-        st.write(f"**{home_name}**")
-        st.write(f"Forma: {home.get('league', {}).get('form', 'Brak danych')}")
-        st.write(f"Bilans: {home.get('league', {}).get('goals', {}).get('for', {}).get('total', 'Brak danych')} strzelonych goli")
-
-    with col2:
-        st.write(f"**{away_name}**")
-        st.write(f"Forma: {away.get('league', {}).get('form', 'Brak danych')}")
-        st.write(f"Bilans: {away.get('league', {}).get('goals', {}).get('for', {}).get('total', 'Brak danych')} strzelonych goli")
-
-    st.markdown("### Model matematyczny – Poisson")
-    model = calculate_model(home, away)
-
-    if model:
-        col1, col2 = st.columns(2)
-        with col1:
-            st.metric(f"Oczekiwane gole – {home_name}", f"{model['home_goals']:.2f}")
-        with col2:
-            st.metric(f"Oczekiwane gole – {away_name}", f"{model['away_goals']:.2f}")
-
-        st.markdown("**Szanse 1X2 według modelu:**")
-        col1, col2, col3 = st.columns(3)
-        col1.metric("1", percentage(model["home_win"]))
-        col2.metric("X", percentage(model["draw"]))
-        col3.metric("2", percentage(model["away_win"]))
-
-        st.markdown("**Pozostałe rynki:**")
-        col1, col2, col3 = st.columns(3)
-        col1.metric("BTTS – TAK", percentage(model["btts"]))
-        col2.metric("Over 1.5", percentage(model["over_15"]))
-        col3.metric("Over 2.5", percentage(model["over_25"]))
-
-        st.metric("Over 3.5", percentage(model["over_35"]))
-
-        st.markdown("**Najbardziej prawdopodobne wyniki:**")
-        for h, a, probability in model["scores"]:
-            st.write(f"{h}:{a} — {percentage(probability)}")
-    else:
-        st.warning("Brak wystarczających danych do obliczenia modelu Poissona.")
-
-    st.warning("Żadna prognoza nie gwarantuje wyniku ani zysku.")
-
-
-def save_prediction(fixture_id, match, prediction):
-    fixture = match.get("fixture", {})
-    league = match.get("league", {})
-    teams = match.get("teams", {})
-    home = teams.get("home", {})
-    away = teams.get("away", {})
-
-    api_predictions = prediction.get("predictions", {})
-    percent = api_predictions.get("percent", {})
     model = calculate_model(
-        prediction.get("teams", {}).get("home", {}),
-        prediction.get("teams", {}).get("away", {})
+        match["home_scored"],
+        match["home_conceded"],
+        match["away_scored"],
+        match["away_conceded"]
     )
 
-    row = {
-        "fixture_id": int(fixture_id),
-        "league": league.get("name", "Nieznana liga"),
-        "match_date": fixture.get("date"),
-        "home_team": home.get("name", "Gospodarze"),
-        "away_team": away.get("name", "Goście"),
-        "prediction_1x2": str(api_predictions.get("winner", {}).get("name") or ""),
-        "prediction_btts": percentage(model["btts"]) if model else "",
-        "prediction_over25": percentage(model["over_25"]) if model else "",
-        "status": "pending"
-    }
-
-    if model:
-        row["predicted_home_goals"] = model["home_goals"]
-        row["predicted_away_goals"] = model["away_goals"]
-
-    get_supabase().table("predictions").upsert(
-        row,
-        on_conflict="fixture_id"
-    ).execute()
-
-
-def update_finished_results():
-    db = get_supabase()
-    response = (
-        db.table("predictions")
-        .select("*")
-        .eq("status", "pending")
-        .limit(30)
-        .execute()
-    )
-
-    updated = 0
-
-    for item in response.data:
-        fixture_id = item["fixture_id"]
-
-        try:
-            fixtures = api_get("fixtures", {"id": fixture_id})
-
-            if not fixtures:
-                continue
-
-            fixture = fixtures[0].get("fixture", {})
-            goals = fixtures[0].get("goals", {})
-            status = fixture.get("status", {}).get("short")
-
-            if status in ["FT", "AET", "PEN"]:
-                db.table("predictions").update({
-                    "actual_home_goals": goals.get("home"),
-                    "actual_away_goals": goals.get("away"),
-                    "status": "finished"
-                }).eq("fixture_id", fixture_id).execute()
-
-                updated += 1
-
-        except Exception:
-            continue
-
-    return updated
-
-
-def show_history():
-    st.subheader("📚 Historia prognoz")
-
-    db = get_supabase()
-    result = (
-        db.table("predictions")
-        .select("*")
-        .order("match_date", desc=True)
-        .limit(200)
-        .execute()
-    )
-
-    records = result.data or []
-
-    if not records:
-        st.info("Nie ma jeszcze zapisanych prognoz.")
+    if model is None:
+        st.error("Nie udało się obliczyć analizy.")
         return
 
-    df = pd.DataFrame(records)
+    st.header("📊 ANALIZA SPOTKANIA")
 
-    finished = df[df["status"] == "finished"].copy()
-    pending = df[df["status"] == "pending"].copy()
+    st.subheader(
+        f"🏆 {match['home']} – {match['away']}"
+    )
 
-    col1, col2, col3 = st.columns(3)
-    col1.metric("Wszystkie prognozy", len(df))
-    col2.metric("Zakończone mecze", len(finished))
-    col3.metric("Oczekujące", len(pending))
+    st.caption(
+        f"{match['league']} | {match['date']}"
+    )
 
-    if not finished.empty:
-        correct = 0
-        checked = 0
+    st.divider()
 
-        for _, row in finished.iterrows():
-            predicted = row.get("prediction_1x2")
-            actual_home = row.get("actual_home_goals")
-            actual_away = row.get("actual_away_goals")
+    st.subheader("1. Prognoza – 1X2")
 
-            if pd.isna(actual_home) or pd.isna(actual_away):
-                continue
+    c1, c2, c3 = st.columns(3)
+    c1.metric("1 – Gospodarze", percentage(model["home_win"]))
+    c2.metric("X – Remis", percentage(model["draw"]))
+    c3.metric("2 – Goście", percentage(model["away_win"]))
 
-            if predicted:
-                actual = (
-                    "home" if actual_home > actual_away
-                    else "away" if actual_home < actual_away
-                    else "draw"
-                )
+    st.divider()
 
-                # Porównujemy nazwę zwycięzcy z wynikiem meczu.
-                if predicted == row.get("home_team") and actual == "home":
-                    correct += 1
-                elif predicted == row.get("away_team") and actual == "away":
-                    correct += 1
-                elif predicted == "Draw" and actual == "draw":
-                    correct += 1
+    st.subheader("2. Forma drużyn – ostatnie 5 meczów")
 
-                checked += 1
+    c1, c2 = st.columns(2)
 
-        if checked:
-            st.metric("Trafność wskazania zwycięzcy", f"{correct / checked * 100:.1f}%")
+    with c1:
+        st.markdown(f"### 🏠 {match['home']}")
+        st.metric("Średnia strzelonych goli", match["home_scored"])
+        st.metric("Średnia straconych goli", match["home_conceded"])
 
-    columns = [
-        "match_date", "league", "home_team", "away_team",
-        "prediction_1x2", "actual_home_goals",
-        "actual_away_goals", "status"
+    with c2:
+        st.markdown(f"### ✈️ {match['away']}")
+        st.metric("Średnia strzelonych goli", match["away_scored"])
+        st.metric("Średnia straconych goli", match["away_conceded"])
+
+    st.divider()
+
+    st.subheader("3. Własny model Poissona")
+
+    c1, c2 = st.columns(2)
+    c1.metric("Oczekiwane gole gospodarzy", f"{model['home_goals']:.2f}")
+    c2.metric("Oczekiwane gole gości", f"{model['away_goals']:.2f}")
+
+    st.markdown("### 🎯 Prawdopodobieństwo 1X2")
+
+    c1, c2, c3 = st.columns(3)
+    c1.metric("1", percentage(model["home_win"]))
+    c2.metric("X", percentage(model["draw"]))
+    c3.metric("2", percentage(model["away_win"]))
+
+    st.progress(model["home_win"])
+    st.caption("Prawdopodobieństwo wygranej gospodarzy")
+
+    st.progress(model["draw"])
+    st.caption("Prawdopodobieństwo remisu")
+
+    st.progress(model["away_win"])
+    st.caption("Prawdopodobieństwo wygranej gości")
+
+    st.divider()
+
+    st.markdown("### ⚽ BTTS")
+
+    c1, c2 = st.columns(2)
+    c1.metric("Obie strzelą – TAK", percentage(model["btts"]))
+    c2.metric("Obie strzelą – NIE", percentage(1 - model["btts"]))
+
+    st.markdown("### 📈 Over / Under")
+
+    table = pd.DataFrame([
+        {
+            "Rynek": "Over 1.5",
+            "Over": percentage(model["over_15"]),
+            "Under": percentage(1 - model["over_15"])
+        },
+        {
+            "Rynek": "Over 2.5",
+            "Over": percentage(model["over_25"]),
+            "Under": percentage(1 - model["over_25"])
+        },
+        {
+            "Rynek": "Over 3.5",
+            "Over": percentage(model["over_35"]),
+            "Under": percentage(1 - model["over_35"])
+        }
+    ])
+
+    st.dataframe(table, use_container_width=True, hide_index=True)
+
+    st.markdown("### 🥅 Najbardziej prawdopodobne wyniki")
+
+    score_rows = [
+        {
+            "Wynik": f"{h}:{a}",
+            "Prawdopodobieństwo": percentage(p)
+        }
+        for h, a, p in model["scores"]
     ]
 
-    available_columns = [c for c in columns if c in df.columns]
     st.dataframe(
-        df[available_columns],
+        pd.DataFrame(score_rows),
         use_container_width=True,
         hide_index=True
     )
 
-st.divider()
-
-tab_analysis, tab_history = st.tabs([
-    "⚽ ANALIZA MECZÓW",
-    "📚 HISTORIA I SKUTECZNOŚĆ"
-])
-
-with tab_analysis:
-    league_choice = st.selectbox(
-        "Wybierz ligę:",
-        ["Wszystkie ligi"] + list(LEAGUES.keys())
+    winner = max(
+        [
+            ("1", model["home_win"]),
+            ("X", model["draw"]),
+            ("2", model["away_win"])
+        ],
+        key=lambda x: x[1]
     )
 
-    if st.button("🔄 POBIERZ NADCHODZĄCE MECZE", use_container_width=True):
-        try:
-            with st.spinner("Pobieram terminarz..."):
-                st.session_state["matches"] = get_upcoming_matches()
-        except Exception as e:
-            st.error(f"Błąd pobierania terminarza: {e}")
+    st.success(f"🤖 Główna prognoza modelu: {winner[0]}")
 
-    matches = st.session_state.get("matches", [])
+    st.caption(
+        "Model wykorzystuje ręcznie wprowadzone średnie z ostatnich "
+        "5 spotkań. Prognozy są szacunkami, nie gwarancją wyniku."
+    )
 
-    if league_choice != "Wszystkie ligi":
-        league_id = LEAGUES[league_choice]
-        matches = [
-            match for match in matches
-            if match.get("league", {}).get("id") == league_id
-        ]
+    return model
 
-    if matches:
-        options = {}
 
-        for match in matches:
-            fixture = match.get("fixture", {})
-            teams = match.get("teams", {})
-            league = match.get("league", {})
+# ==========================================
+# GŁÓWNA APLIKACJA
+# ==========================================
 
-            kickoff = datetime.fromisoformat(
-                fixture["date"].replace("Z", "+00:00")
-            ).astimezone(WARSAW)
+if "matches" not in st.session_state:
+    st.session_state["matches"] = []
 
-            label = (
-                f"{kickoff.strftime('%d.%m %H:%M')} | "
-                f"{teams.get('home', {}).get('name')} – "
-                f"{teams.get('away', {}).get('name')} "
-                f"({league.get('name')})"
+if "selected_match" not in st.session_state:
+    st.session_state["selected_match"] = None
+
+st.sidebar.title("⚽ FOOTBALL AI")
+
+page = st.sidebar.radio(
+    "MENU",
+    [
+        "📅 TERMINARZ",
+        "🧠 ANALIZA MECZU",
+        "📊 HISTORIA",
+        "✍️ WPISZ WYNIK"
+    ]
+)
+
+league_filter = st.sidebar.selectbox(
+    "Wybierz ligę",
+    ["Wszystkie ligi"] + LEAGUES
+)
+
+# ==========================================
+# TERMINARZ – RĘCZNE DODAWANIE MECZÓW
+# ==========================================
+
+if page == "📅 TERMINARZ":
+
+    st.header("📅 TERMINARZ SPOTKAŃ")
+
+    st.info(
+        "Mecze dodajesz ręcznie. Aplikacja nie pobiera danych "
+        "z żadnego zewnętrznego API."
+    )
+
+    with st.form("new_match_form"):
+
+        st.subheader("➕ Dodaj spotkanie")
+
+        league = st.selectbox("Liga", LEAGUES)
+
+        c1, c2 = st.columns(2)
+
+        with c1:
+            home = st.text_input("Gospodarze")
+
+        with c2:
+            away = st.text_input("Goście")
+
+        c1, c2 = st.columns(2)
+
+        with c1:
+            match_date = st.date_input("Data meczu", value=date.today())
+
+        with c2:
+            match_time = st.time_input(
+                "Godzina meczu",
+                value=time(18, 0)
             )
 
-            options[label] = fixture["id"]
+        st.divider()
+
+        st.subheader("📊 Statystyki – ostatnie 5 meczów")
+
+        c1, c2 = st.columns(2)
+
+        with c1:
+            st.markdown("### 🏠 Gospodarze")
+            home_scored = st.number_input(
+                "Średnia strzelonych goli",
+                min_value=0.0, max_value=10.0,
+                value=1.5, step=0.1,
+                key="hs"
+            )
+            home_conceded = st.number_input(
+                "Średnia straconych goli",
+                min_value=0.0, max_value=10.0,
+                value=1.0, step=0.1,
+                key="hc"
+            )
+
+        with c2:
+            st.markdown("### ✈️ Goście")
+            away_scored = st.number_input(
+                "Średnia strzelonych goli",
+                min_value=0.0, max_value=10.0,
+                value=1.3, step=0.1,
+                key="as"
+            )
+            away_conceded = st.number_input(
+                "Średnia straconych goli",
+                min_value=0.0, max_value=10.0,
+                value=1.2, step=0.1,
+                key="ac"
+            )
+
+        submitted = st.form_submit_button(
+            "➕ DODAJ MECZ DO TERMINARZA",
+            use_container_width=True
+        )
+
+    if submitted:
+
+        if not home.strip() or not away.strip():
+            st.error("Wpisz nazwy obu drużyn.")
+        elif home.strip().lower() == away.strip().lower():
+            st.error("Drużyny muszą być różne.")
+        else:
+            kickoff = datetime.combine(
+                match_date,
+                match_time
+            ).replace(tzinfo=WARSAW)
+
+            match = {
+                "id": int(datetime.now().timestamp() * 1000000),
+                "league": league,
+                "home": home.strip(),
+                "away": away.strip(),
+                "date": kickoff.strftime("%d.%m.%Y %H:%M"),
+                "match_date": kickoff.isoformat(),
+                "home_scored": float(home_scored),
+                "home_conceded": float(home_conceded),
+                "away_scored": float(away_scored),
+                "away_conceded": float(away_conceded)
+            }
+
+            st.session_state["matches"].append(match)
+            st.success("Mecz dodany do terminarza!")
+
+    st.divider()
+
+    st.subheader("🏆 NADCHODZĄCE SPOTKANIA")
+
+    matches = st.session_state["matches"]
+
+    if league_filter != "Wszystkie ligi":
+        matches = [
+            m for m in matches
+            if m["league"] == league_filter
+        ]
+
+    matches = sorted(matches, key=lambda x: x["match_date"])
+
+    if matches:
+        rows = []
+
+        for m in matches:
+            rows.append({
+                "Data": m["date"],
+                "Liga": m["league"],
+                "Mecz": f"{m['home']} - {m['away']}"
+            })
+
+        st.dataframe(
+            pd.DataFrame(rows),
+            use_container_width=True,
+            hide_index=True
+        )
+
+        labels = {
+            f"{m['date']} | {m['home']} - {m['away']} | {m['league']}": m["id"]
+            for m in matches
+        }
 
         selected_label = st.selectbox(
             "Wybierz spotkanie do analizy:",
+            list(labels.keys())
+        )
+
+        if st.button("🧠 ANALIZUJ MECZ", use_container_width=True):
+            selected_id = labels[selected_label]
+            selected = next(
+                m for m in matches if m["id"] == selected_id
+            )
+            st.session_state["selected_match"] = selected
+            st.session_state["analysis_model"] = calculate_model(
+                selected["home_scored"],
+                selected["home_conceded"],
+                selected["away_scored"],
+                selected["away_conceded"]
+            )
+            st.session_state["analysis_saved"] = False
+            st.rerun()
+
+    else:
+        st.info("Nie ma jeszcze meczów w terminarzu. Dodaj pierwszy mecz powyżej.")
+
+# ==========================================
+# ANALIZA MECZU
+# ==========================================
+
+elif page == "🧠 ANALIZA MECZU":
+
+    st.header("🧠 ANALIZA WYBRANEGO MECZU")
+
+    matches = st.session_state["matches"]
+
+    if matches:
+        labels = {
+            f"{m['date']} | {m['home']} - {m['away']}": m["id"]
+            for m in matches
+        }
+
+        selected_label = st.selectbox(
+            "Wybierz spotkanie:",
+            list(labels.keys())
+        )
+
+        if st.button("🧠 URUCHOM ANALIZĘ", use_container_width=True):
+            selected_id = labels[selected_label]
+            selected = next(
+                m for m in matches if m["id"] == selected_id
+            )
+            st.session_state["selected_match"] = selected
+            st.session_state["analysis_model"] = calculate_model(
+                selected["home_scored"],
+                selected["home_conceded"],
+                selected["away_scored"],
+                selected["away_conceded"]
+            )
+            st.session_state["analysis_saved"] = False
+
+        match = st.session_state.get("selected_match")
+
+        if match:
+            model = show_analysis(match)
+
+            if model and not st.session_state.get("analysis_saved", False):
+                if st.button("💾 ZAPISZ PROGNOZĘ", use_container_width=True):
+                    winner = max(
+                        [
+                            ("1", model["home_win"]),
+                            ("X", model["draw"]),
+                            ("2", model["away_win"])
+                        ],
+                        key=lambda x: x[1]
+                    )[0]
+
+                    data = {
+                        "fixture_id": int(datetime.now().timestamp() * 1000000),
+                        "league": match["league"],
+                        "match_date": match["match_date"],
+                        "home_team": match["home"],
+                        "away_team": match["away"],
+                        "predicted_home_goals": model["home_goals"],
+                        "predicted_away_goals": model["away_goals"],
+                        "prediction_1x2": winner,
+                        "prediction_btts": "TAK" if model["btts"] >= 0.5 else "NIE",
+                        "prediction_over25": "TAK" if model["over_25"] >= 0.5 else "NIE",
+                        "status": "pending"
+                    }
+
+                    if save_prediction(data):
+                        st.session_state["analysis_saved"] = True
+                        st.success("Prognoza zapisana w historii.")
+                    else:
+                        st.warning("Nie udało się zapisać prognozy. Sprawdź ustawienia Supabase.")
+
+    else:
+        st.info("Najpierw dodaj mecz w zakładce TERMINARZ.")
+
+# ==========================================
+# HISTORIA
+# ==========================================
+
+elif page == "📊 HISTORIA":
+
+    st.header("📊 HISTORIA PROGNOZ")
+
+    history = load_history()
+
+    if history:
+
+        total = len(history)
+        finished = [x for x in history if x.get("status") == "finished"]
+        pending = total - len(finished)
+
+        correct = 0
+
+        for item in finished:
+            actual_home = item.get("actual_home_goals")
+            actual_away = item.get("actual_away_goals")
+
+            if actual_home is None or actual_away is None:
+                continue
+
+            actual = (
+                "1" if actual_home > actual_away
+                else "X" if actual_home == actual_away
+                else "2"
+            )
+
+            if actual == item.get("prediction_1x2"):
+                correct += 1
+
+        accuracy = (
+            correct / len(finished) * 100
+            if finished else 0
+        )
+
+        c1, c2, c3, c4 = st.columns(4)
+
+        c1.metric("Wszystkie prognozy", total)
+        c2.metric("Zakończone mecze", len(finished))
+        c3.metric("Oczekujące", pending)
+        c4.metric("Skuteczność 1X2", f"{accuracy:.1f}%")
+
+        st.divider()
+
+        rows = []
+
+        for item in history:
+            rows.append({
+                "Data": item.get("match_date", ""),
+                "Liga": item.get("league", ""),
+                "Mecz": f"{item.get('home_team', '')} - {item.get('away_team', '')}",
+                "Prognoza": item.get("prediction_1x2", ""),
+                "Status": item.get("status", "")
+            })
+
+        st.dataframe(
+            pd.DataFrame(rows),
+            use_container_width=True,
+            hide_index=True
+        )
+
+    else:
+        st.info("Historia jest pusta lub nie udało się połączyć z Supabase.")
+
+# ==========================================
+# WPISYWANIE WYNIKU
+# ==========================================
+
+elif page == "✍️ WPISZ WYNIK":
+
+    st.header("✍️ WPISZ WYNIK MECZU")
+
+    history = load_history()
+
+    pending = [
+        x for x in history
+        if x.get("status") == "pending"
+    ]
+
+    if pending:
+
+        options = {
+            f"{x['home_team']} - {x['away_team']} | {x.get('league', '')}": x
+            for x in pending
+        }
+
+        selected_label = st.selectbox(
+            "Wybierz zakończony mecz:",
             list(options.keys())
         )
 
-        fixture_id = options[selected_label]
+        selected = options[selected_label]
 
-        if st.button("🧠 ANALIZUJ MECZ", use_container_width=True):
-            try:
-                with st.spinner("Analizuję spotkanie..."):
-                    prediction = get_prediction(fixture_id)
+        c1, c2 = st.columns(2)
 
-                    st.session_state["prediction"] = prediction
-                    st.session_state["prediction_id"] = fixture_id
+        with c1:
+            home_result = st.number_input(
+                "Gole gospodarzy",
+                min_value=0,
+                max_value=30,
+                value=0
+            )
 
-                    selected_match = next(
-                        match for match in matches
-                        if match["fixture"]["id"] == fixture_id
-                    )
+        with c2:
+            away_result = st.number_input(
+                "Gole gości",
+                min_value=0,
+                max_value=30,
+                value=0
+            )
 
-                    save_prediction(
-                        fixture_id,
-                        selected_match,
-                        prediction
-                    )
+        if st.button("💾 ZAPISZ WYNIK", use_container_width=True):
 
-                st.success("Analiza wykonana i zapisana w historii.")
+            db = get_supabase()
 
-            except Exception as e:
-                st.error(f"Błąd analizy lub zapisu: {e}")
+            if db is not None:
+                try:
+                    db.table("predictions").update({
+                        "actual_home_goals": int(home_result),
+                        "actual_away_goals": int(away_result),
+                        "status": "finished"
+                    }).eq(
+                        "fixture_id",
+                        selected["fixture_id"]
+                    ).execute()
 
-        if (
-            st.session_state.get("prediction_id") == fixture_id
-            and st.session_state.get("prediction")
-        ):
-            show_analysis(st.session_state["prediction"])
+                    st.success("Wynik zapisany!")
+                    st.rerun()
+
+                except Exception as error:
+                    st.error(f"Błąd zapisu wyniku: {error}")
+            else:
+                st.error("Brak połączenia z Supabase.")
 
     else:
-        st.info("Kliknij POBIERZ NADCHODZĄCE MECZE, aby zobaczyć terminarz.")
+        st.info("Nie ma oczekujących prognoz do uzupełnienia.")
 
-with tab_history:
-    st.subheader("📊 Historia i skuteczność prognoz")
-
-    if st.button("🔄 AKTUALIZUJ WYNIKI", use_container_width=True):
-        try:
-            with st.spinner("Sprawdzam zakończone mecze..."):
-                updated = update_finished_results()
-            st.success(f"Zaktualizowano wyników: {updated}")
-        except Exception as e:
-            st.error(f"Błąd aktualizacji: {e}")
-
-    try:
-        show_history()
-    except Exception as e:
-        st.error(f"Nie udało się pobrać historii: {e}")
+# ==========================================
+# STOPKA
+# ==========================================
 
 st.divider()
-st.caption("FOOTBALL AI | Analiza piłkarska | Dane API-Football")
+
+st.caption(
+    "FOOTBALL AI | Analiza piłkarska | Model statystyczny bez API-Football"
+)
