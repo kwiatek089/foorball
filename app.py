@@ -29,7 +29,7 @@ def get_fixtures(league_id):
 
     params = {
         "league": league_id,
-        "season": 2026,
+        "season": 2024,
         "next": 10
     }
 
