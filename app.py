@@ -1,7 +1,6 @@
 
 import streamlit as st
-import pandas as pd
-import requests
+from model import analyze_match
 
 st.set_page_config(
     page_title="Football AI",
@@ -9,20 +8,58 @@ st.set_page_config(
     layout="wide"
 )
 
-st.title("⚽ Football AI")
-st.subheader("Inteligentna analiza meczów piłkarskich")
-
-st.info("Witaj w Football AI!")
-
-team1 = st.text_input("Pierwsza drużyna")
-team2 = st.text_input("Druga drużyna")
-
-if st.button("Analizuj mecz"):
-    if team1 and team2:
-        st.write(f"Analiza: {team1} vs {team2}")
-        st.warning("Moduł analizy AI będzie uruchomiony w kolejnym etapie.")
-    else:
-        st.error("Wpisz nazwy obu drużyn.")
+st.title("⚽ FOOTBALL AI")
+st.subheader("System analizy meczów piłkarskich")
 
 st.divider()
-st.caption("Football AI – wersja rozwojowa")
+
+st.header("Analiza spotkania")
+
+col1, col2 = st.columns(2)
+
+with col1:
+    home = st.text_input("Gospodarze", "Real Madrid")
+    home_xg = st.number_input(
+        "Oczekiwane gole gospodarzy (xG)",
+        min_value=0.1,
+        max_value=5.0,
+        value=1.6
+    )
+
+with col2:
+    away = st.text_input("Goście", "FC Barcelona")
+    away_xg = st.number_input(
+        "Oczekiwane gole gości (xG)",
+        min_value=0.1,
+        max_value=5.0,
+        value=1.2
+    )
+
+if st.button("⚡ ANALIZUJ MECZ", use_container_width=True):
+    if home.strip() and away.strip():
+        result = analyze_match(home_xg, away_xg)
+
+        st.header(f"{home} vs {away}")
+
+        a, b, c = st.columns(3)
+
+        a.metric("Wygrana gospodarzy", f"{result['home_win']}%")
+        b.metric("Remis", f"{result['draw']}%")
+        c.metric("Wygrana gości", f"{result['away_win']}%")
+
+        st.metric(
+            "Powyżej 2,5 gola",
+            f"{result['over_2_5']}%"
+        )
+
+        st.warning(
+            "To szacunki modelu matematycznego, "
+            "nie gwarancja wyniku."
+        )
+    else:
+        st.error("Wpisz obie drużyny.")
+
+st.divider()
+st.caption("Football AI | Version 1.0")
+
+
