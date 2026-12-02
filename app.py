@@ -1,65 +1,101 @@
 
 import streamlit as st
-from model import analyze_match
+import requests
+import pandas as pd
 
-st.set_page_config(
-    page_title="Football AI",
-    page_icon="⚽",
-    layout="wide"
+st.set_page_config(page_title="Football AI", page_icon="⚽", layout="wide")
+
+st.title("⚽ Football AI")
+st.write("Analiza meczów piłkarskich")
+
+LEAGUES = {
+    "Premier League 🇬🇧": 39,
+    "La Liga 🇪🇸": 140,
+    "Serie A 🇮🇹": 135,
+    "Bundesliga 🇩🇪": 78,
+    "Ligue 1 🇫🇷": 61,
+    "Ekstraklasa 🇵🇱": 106
+}
+
+@st.cache_data(ttl=900)
+def get_fixtures(league_id):
+    api_key = st.secrets["API_FOOTBALL_KEY"]
+
+    url = "https://v3.football.api-sports.io/fixtures"
+
+    headers = {
+        "x-apisports-key": api_key
+    }
+
+    params = {
+        "league": league_id,
+        "season": 2026,
+        "next": 10
+    }
+
+    response = requests.get(
+        url,
+        headers=headers,
+        params=params,
+        timeout=20
+    )
+
+    response.raise_for_status()
+    data = response.json()
+
+    if data.get("errors"):
+        raise Exception(str(data["errors"]))
+
+    return data.get("response", [])
+
+league_name = st.selectbox(
+    "Wybierz ligę:",
+    list(LEAGUES.keys())
 )
 
-st.title("⚽ FOOTBALL AI")
-st.subheader("System analizy meczów piłkarskich")
+if st.button("Pobierz mecze ⚽"):
+    try:
+        with st.spinner("Pobieram mecze..."):
+            fixtures = get_fixtures(LEAGUES[league_name])
 
-st.divider()
+        if not fixtures:
+            st.warning("Nie znaleziono meczów dla tej ligi i sezonu.")
+        else:
+            rows = []
 
-st.header("Analiza spotkania")
+            for match in fixtures:
+                rows.append({
+                    "Data": match["fixture"]["date"],
+                    "Gospodarze": match["teams"]["home"]["name"],
+                    "Goście": match["teams"]["away"]["name"],
+                    "Wynik": (
+                        f'{match["goals"]["home"]} : '
+                        f'{match["goals"]["away"]}'
+                        if match["goals"]["home"] is not None
+                        else "-"
+                    ),
+                    "Status": match["fixture"]["status"]["long"]
+                })
 
-col1, col2 = st.columns(2)
+            df = pd.DataFrame(rows)
+            df["Data"] = pd.to_datetime(
+                df["Data"], utc=True
+            ).dt.tz_convert("Europe/Warsaw").dt.strftime(
+                "%d.%m.%Y %H:%M"
+            )
 
-with col1:
-    home = st.text_input("Gospodarze", "Real Madrid")
-    home_xg = st.number_input(
-        "Oczekiwane gole gospodarzy (xG)",
-        min_value=0.1,
-        max_value=5.0,
-        value=1.6
-    )
+            st.success(f"Znaleziono {len(df)} meczów!")
+            st.dataframe(df, use_container_width=True)
 
-with col2:
-    away = st.text_input("Goście", "FC Barcelona")
-    away_xg = st.number_input(
-        "Oczekiwane gole gości (xG)",
-        min_value=0.1,
-        max_value=5.0,
-        value=1.2
-    )
+    except KeyError:
+        st.error("Brakuje klucza API. Sprawdź ustawienia Secrets w Streamlit.")
+    except requests.exceptions.RequestException as e:
+        st.error(f"Błąd połączenia z API: {e}")
+    except Exception as e:
+        st.error(f"Wystąpił błąd: {e}")
 
-if st.button("⚡ ANALIZUJ MECZ", use_container_width=True):
-    if home.strip() and away.strip():
-        result = analyze_match(home_xg, away_xg)
+st.caption("Football AI — prognozy i analiza meczów. Wyniki nie gwarantują wygranej.")
 
-        st.header(f"{home} vs {away}")
 
-        a, b, c = st.columns(3)
-
-        a.metric("Wygrana gospodarzy", f"{result['home_win']}%")
-        b.metric("Remis", f"{result['draw']}%")
-        c.metric("Wygrana gości", f"{result['away_win']}%")
-
-        st.metric(
-            "Powyżej 2,5 gola",
-            f"{result['over_2_5']}%"
-        )
-
-        st.warning(
-            "To szacunki modelu matematycznego, "
-            "nie gwarancja wyniku."
-        )
-    else:
-        st.error("Wpisz obie drużyny.")
-
-st.divider()
-st.caption("Football AI | Version 1.0")
 
 
