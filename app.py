@@ -2,17 +2,20 @@
 import streamlit as st
 import requests
 import pandas as pd
-from datetime import date, timedelta
 
+# USTAWIENIA
 st.set_page_config(
     page_title="Football AI",
     page_icon="⚽",
     layout="wide"
 )
 
-st.title("⚽ Football AI")
-st.subheader("Automatyczne pobieranie meczów")
+st.title("⚽ FOOTBALL AI")
+st.subheader("Analiza meczów piłkarskich")
 
+st.info("Wersja testowa – dane z sezonu 2024.")
+
+# LIGI
 LEAGUES = {
     "Premier League 🇬🇧": 39,
     "La Liga 🇪🇸": 140,
@@ -22,9 +25,10 @@ LEAGUES = {
     "Ekstraklasa 🇵🇱": 106
 }
 
-
+# POBIERANIE MECZÓW
 @st.cache_data(ttl=900)
 def get_fixtures(league_id):
+
     api_key = st.secrets["API_FOOTBALL_KEY"]
 
     url = "https://v3.football.api-sports.io/fixtures"
@@ -33,12 +37,9 @@ def get_fixtures(league_id):
         "x-apisports-key": api_key
     }
 
-    today = date.today()
-
     params = {
-        "from": today.isoformat(),
-        "to": (today + timedelta(days=14)).isoformat(),
-        "timezone": "Europe/Warsaw"
+        "league": league_id,
+        "season": 2024
     }
 
     response = requests.get(
@@ -55,58 +56,53 @@ def get_fixtures(league_id):
     if data.get("errors"):
         raise Exception(str(data["errors"]))
 
-    fixtures = data.get("response", [])
+    return data.get("response", [])
 
-    selected_fixtures = [
-        match for match in fixtures
-        if match.get("league", {}).get("id") == league_id
-    ]
-
-    return selected_fixtures
-
-
+# WYBÓR LIGI
 league_name = st.selectbox(
     "Wybierz ligę:",
     list(LEAGUES.keys())
 )
 
+# POBIERANIE
 if st.button("⚽ POBIERZ MECZE", use_container_width=True):
 
     try:
-        with st.spinner("Pobieram mecze z API-Football..."):
+
+        with st.spinner("Łączenie z API-Football..."):
 
             fixtures = get_fixtures(
                 LEAGUES[league_name]
             )
 
-        if not fixtures:
-            st.warning(
-                "Nie znaleziono meczów w wybranej lidze "
-                "w ciągu najbliższych 14 dni."
-            )
+        if len(fixtures) == 0:
+
+            st.warning("Brak znalezionych meczów.")
 
         else:
+
             rows = []
 
             for match in fixtures:
 
-                home = match["teams"]["home"]["name"]
-                away = match["teams"]["away"]["name"]
+                fixture = match["fixture"]
+                teams = match["teams"]
+                goals = match["goals"]
 
-                home_goals = match["goals"]["home"]
-                away_goals = match["goals"]["away"]
+                home_goals = goals["home"]
+                away_goals = goals["away"]
 
-                if home_goals is not None and away_goals is not None:
-                    result = f"{home_goals} : {away_goals}"
+                if home_goals is None:
+                    result = "Nie rozegrano"
                 else:
-                    result = "-"
+                    result = f"{home_goals} : {away_goals}"
 
                 rows.append({
-                    "Data": match["fixture"]["date"],
-                    "Gospodarze": home,
-                    "Goście": away,
+                    "Data": fixture["date"],
+                    "Gospodarze": teams["home"]["name"],
+                    "Goście": teams["away"]["name"],
                     "Wynik": result,
-                    "Status": match["fixture"]["status"]["long"]
+                    "Status": fixture["status"]["long"]
                 })
 
             df = pd.DataFrame(rows)
@@ -121,7 +117,7 @@ if st.button("⚽ POBIERZ MECZE", use_container_width=True):
             )
 
             st.success(
-                f"Znaleziono {len(df)} meczów!"
+                f"Znaleziono {len(df)} spotkań!"
             )
 
             st.dataframe(
@@ -132,25 +128,24 @@ if st.button("⚽ POBIERZ MECZE", use_container_width=True):
 
     except KeyError:
         st.error(
-            "Brakuje klucza API_FOOTBALL_KEY. "
-            "Sprawdź Streamlit Secrets."
+            "Nie znaleziono klucza API_FOOTBALL_KEY w Secrets."
         )
 
-    except requests.exceptions.RequestException as e:
-        st.error(f"Błąd połączenia: {e}")
+    except requests.exceptions.RequestException as error:
+        st.error(f"Błąd połączenia: {error}")
 
-    except Exception as e:
-        st.error(f"Błąd API: {e}")
+    except Exception as error:
+        st.error(f"Błąd API: {error}")
 
-
+# STOPKA
 st.divider()
 
 st.caption(
-    "Football AI | Dane meczowe z API-Football"
+    "FOOTBALL AI | System analizy meczów piłkarskich"
 )
 
 st.caption(
-    "Prognozy piłkarskie mają charakter szacunkowy."
+    "Prognozy mają charakter szacunkowy i nie gwarantują wyniku."
 )
 
 
