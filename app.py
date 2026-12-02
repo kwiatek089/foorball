@@ -2,8 +2,9 @@
 import streamlit as st
 import requests
 import pandas as pd
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
-# USTAWIENIA
 st.set_page_config(
     page_title="Football AI",
     page_icon="⚽",
@@ -11,11 +12,8 @@ st.set_page_config(
 )
 
 st.title("⚽ FOOTBALL AI")
-st.subheader("Analiza meczów piłkarskich")
+st.subheader("Nadchodzące mecze piłkarskie")
 
-st.info("Wersja testowa – dane z sezonu 2024.")
-
-# LIGI
 LEAGUES = {
     "Premier League 🇬🇧": 39,
     "La Liga 🇪🇸": 140,
@@ -25,9 +23,10 @@ LEAGUES = {
     "Ekstraklasa 🇵🇱": 106
 }
 
-# POBIERANIE MECZÓW
-@st.cache_data(ttl=900)
-def get_fixtures(league_id):
+ALL_LEAGUE_IDS = list(LEAGUES.values())
+
+@st.cache_data(ttl=21600)
+def get_upcoming_matches():
 
     api_key = st.secrets["API_FOOTBALL_KEY"]
 
@@ -37,71 +36,114 @@ def get_fixtures(league_id):
         "x-apisports-key": api_key
     }
 
-    params = {
-        "league": league_id,
-        "season": 2024
-    }
+    today = datetime.now(
+        ZoneInfo("Europe/Warsaw")
+    ).date()
 
-    response = requests.get(
-        url,
-        headers=headers,
-        params=params,
-        timeout=30
-    )
+    all_matches = []
+    errors = []
 
-    response.raise_for_status()
+    for day_number in range(15):
 
-    data = response.json()
+        match_date = today + timedelta(days=day_number)
 
-    if data.get("errors"):
-        raise Exception(str(data["errors"]))
+        params = {
+            "date": match_date.isoformat(),
+            "timezone": "Europe/Warsaw"
+        }
 
-    return data.get("response", [])
+        response = requests.get(
+            url,
+            headers=headers,
+            params=params,
+            timeout=30
+        )
 
-# WYBÓR LIGI
-league_name = st.selectbox(
-    "Wybierz ligę:",
-    list(LEAGUES.keys())
+        response.raise_for_status()
+
+        data = response.json()
+
+        if data.get("errors"):
+            errors.append(str(data["errors"]))
+            continue
+
+        matches = data.get("response", [])
+
+        for match in matches:
+
+            league_id = match.get(
+                "league", {}
+            ).get("id")
+
+            status = match.get(
+                "fixture", {}
+            ).get("status", {}).get("short")
+
+            if (
+                league_id in ALL_LEAGUE_IDS
+                and status in ["NS", "TBD"]
+            ):
+                all_matches.append(match)
+
+    if errors and not all_matches:
+        raise Exception("; ".join(errors))
+
+    return all_matches, errors
+
+
+st.info(
+    "Pokazujemy mecze nierozpoczęte z najbliższych 15 dni."
 )
 
-# POBIERANIE
-if st.button("⚽ POBIERZ MECZE", use_container_width=True):
+league_choice = st.selectbox(
+    "Wybierz ligę:",
+    ["Wszystkie ligi"] + list(LEAGUES.keys())
+)
+
+if st.button(
+    "🔎 POKAŻ NADCHODZĄCE MECZE",
+    use_container_width=True
+):
 
     try:
 
-        with st.spinner("Łączenie z API-Football..."):
+        with st.spinner(
+            "Sprawdzam terminarze wszystkich lig..."
+        ):
 
-            fixtures = get_fixtures(
-                LEAGUES[league_name]
+            matches, errors = get_upcoming_matches()
+
+        if league_choice != "Wszystkie ligi":
+
+            selected_id = LEAGUES[league_choice]
+
+            matches = [
+                m for m in matches
+                if m["league"]["id"] == selected_id
+            ]
+
+        if not matches:
+
+            st.warning(
+                "Nie znaleziono nadchodzących meczów "
+                "w wybranym zakresie."
             )
-
-        if len(fixtures) == 0:
-
-            st.warning("Brak znalezionych meczów.")
 
         else:
 
             rows = []
 
-            for match in fixtures:
+            for match in matches:
 
                 fixture = match["fixture"]
                 teams = match["teams"]
-                goals = match["goals"]
-
-                home_goals = goals["home"]
-                away_goals = goals["away"]
-
-                if home_goals is None:
-                    result = "Nie rozegrano"
-                else:
-                    result = f"{home_goals} : {away_goals}"
+                league = match["league"]
 
                 rows.append({
                     "Data": fixture["date"],
+                    "Liga": league["name"],
                     "Gospodarze": teams["home"]["name"],
                     "Goście": teams["away"]["name"],
-                    "Wynik": result,
                     "Status": fixture["status"]["long"]
                 })
 
@@ -116,14 +158,24 @@ if st.button("⚽ POBIERZ MECZE", use_container_width=True):
                 "%d.%m.%Y %H:%M"
             )
 
+            df = df.sort_values(
+                by="Data"
+            ).reset_index(drop=True)
+
             st.success(
-                f"Znaleziono {len(df)} spotkań!"
+                f"Znaleziono {len(df)} nadchodzących meczów!"
             )
 
             st.dataframe(
                 df,
                 use_container_width=True,
                 hide_index=True
+            )
+
+        if errors:
+            st.warning(
+                "Niektóre daty nie zostały pobrane: "
+                + "; ".join(errors)
             )
 
     except KeyError:
@@ -137,18 +189,13 @@ if st.button("⚽ POBIERZ MECZE", use_container_width=True):
     except Exception as error:
         st.error(f"Błąd API: {error}")
 
-# STOPKA
 st.divider()
 
 st.caption(
-    "FOOTBALL AI | System analizy meczów piłkarskich"
+    "Football AI | Terminarze sześciu lig"
 )
 
 st.caption(
-    "Prognozy mają charakter szacunkowy i nie gwarantują wyniku."
+    "Dane zależą od dostępności terminarzy w API-Football."
 )
-
-
-
-
 
