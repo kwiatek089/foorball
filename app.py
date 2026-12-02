@@ -33,7 +33,7 @@ def get_headers():
     }
 
 
-@st.cache_data(ttl=21600)
+@st.cache_data(ttl=300)
 def get_upcoming_matches():
 
     headers = get_headers()
@@ -42,7 +42,7 @@ def get_upcoming_matches():
 
     matches_by_id = {}
 
-    for day_number in range(15):
+    for day_number in range(2):
 
         match_date = today + timedelta(days=day_number)
 
