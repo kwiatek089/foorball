@@ -7,273 +7,265 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from supabase import create_client
 
-# ==========================================
+# =========================================================
 # KONFIGURACJA
-# ==========================================
+# =========================================================
 
 st.set_page_config(
-    page_title="Football AI",
+    page_title="Football AI PRO",
     page_icon="⚽",
     layout="wide",
     initial_sidebar_state="expanded"
 )
 
-API_URL = "https://api.api-ninjas.com/v1"
 WARSAW = ZoneInfo("Europe/Warsaw")
-SEASON = 2026
+API_URL = "https://api.api-ninjas.com/v1/soccermatches"
 
 LEAGUES = {
-    "Premier League 🇬🇧": "epl",
-    "La Liga 🇪🇸": "laliga",
-    "Serie A 🇮🇹": "seriea",
-    "Bundesliga 🇩🇪": "bundesliga",
-    "Ligue 1 🇫🇷": "ligue1"
+    "Premier League": "epl",
+    "La Liga": "laliga",
+    "Bundesliga": "bundesliga",
+    "Serie A": "seriea",
+    "Ligue 1": "ligue1",
+    "Champions League": "ucl",
+    "Europa League": "uel",
+    "MLS": "mls"
 }
 
-# ==========================================
+# =========================================================
 # WYGLĄD PREMIUM
-# ==========================================
+# =========================================================
 
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
-
-:root {
-    --bg: #080d17;
-    --panel: #101a2b;
-    --line: rgba(148, 163, 184, .15);
-    --muted: #91a1b8;
-    --text: #f4f7fb;
-    --green: #20d890;
-}
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
 
 html, body, [class*="css"] {
     font-family: 'DM Sans', sans-serif;
 }
 
 .stApp {
-    background:
-        radial-gradient(ellipse at 12% 0%, rgba(19, 122, 91, .16), transparent 34%),
-        radial-gradient(ellipse at 90% 8%, rgba(34, 91, 145, .13), transparent 30%),
-        var(--bg);
-    color: var(--text);
-}
-
-[data-testid="stHeader"] {
-    background: rgba(8, 13, 23, .82);
-}
-
-[data-testid="stMain"] .block-container {
-    max-width: 1440px;
-    padding-top: 2rem;
-    padding-bottom: 3rem;
+    background: #0b1014;
+    color: #f1f5f2;
 }
 
 section[data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #101b2c 0%, #0b1422 100%);
-    border-right: 1px solid var(--line);
+    background: #11191e;
+    border-right: 1px solid #26332e;
 }
 
-section[data-testid="stSidebar"] > div {
-    padding-top: 1.5rem;
+h1, h2, h3 {
+    color: #f5faf7 !important;
+    font-weight: 800 !important;
 }
 
-section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p {
-    color: #b7c5d8;
-}
-
-h1, h2, h3, h4 {
-    color: var(--text) !important;
-    font-family: 'Space Grotesk', sans-serif !important;
-    letter-spacing: -.4px;
-}
-
-p, label, .stCaption {
-    color: #b8c5d7;
-}
-
-.hero {
-    position: relative;
-    overflow: hidden;
-    padding: 30px 32px;
-    margin: 4px 0 28px 0;
-    border: 1px solid rgba(32, 216, 144, .22);
-    border-radius: 22px;
-    background:
-        radial-gradient(circle at 85% 20%, rgba(32, 216, 144, .19), transparent 28%),
-        linear-gradient(115deg, #14283a 0%, #102235 55%, #102d2b 100%);
-    box-shadow: 0 18px 55px rgba(0, 0, 0, .22);
-}
-
-.hero-kicker {
-    color: var(--green);
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 2.4px;
-    text-transform: uppercase;
-    margin-bottom: 10px;
-}
-
-.hero-title {
-    color: #ffffff;
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: clamp(29px, 4vw, 43px);
-    line-height: 1.08;
-    font-weight: 700;
-    margin: 0;
-}
-
-.hero-subtitle {
-    color: #aebed0;
-    font-size: 14px;
-    margin-top: 12px;
-}
-
-.hero-pill {
-    display: inline-block;
-    margin-top: 17px;
-    padding: 7px 12px;
-    border: 1px solid rgba(32, 216, 144, .3);
-    border-radius: 999px;
-    background: rgba(32, 216, 144, .09);
-    color: #71edbd;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: .7px;
-}
-
-.section-eyebrow {
-    color: var(--green);
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-    margin-bottom: 4px;
+p, label, span {
+    color: inherit;
 }
 
 div[data-testid="stMetric"] {
-    background: linear-gradient(145deg, #15243a, #101b2c);
-    border: 1px solid var(--line);
-    padding: 17px 18px;
-    border-radius: 16px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
-}
-
-div[data-testid="stMetric"] label {
-    color: #9eafc5 !important;
-    font-size: 12px !important;
-    font-weight: 600 !important;
-}
-
-div[data-testid="stMetric"] [data-testid="stMetricValue"] {
-    color: #f7fbff !important;
-    font-family: 'Space Grotesk', sans-serif;
-    font-weight: 700;
-}
-
-.stButton button, .stDownloadButton button {
-    background: linear-gradient(135deg, #20c985, #0d9b69);
-    color: #04150f !important;
-    border: 1px solid rgba(71, 240, 177, .35);
-    border-radius: 12px;
-    min-height: 45px;
-    padding: 8px 18px;
-    font-weight: 800;
-    letter-spacing: .2px;
-    transition: all .18s ease;
-    box-shadow: 0 7px 20px rgba(16, 185, 129, .13);
-}
-
-.stButton button:hover, .stDownloadButton button:hover {
-    background: linear-gradient(135deg, #49e5a5, #16b981);
-    border-color: #58efb1;
-    color: #03130d !important;
-    transform: translateY(-1px);
-}
-
-[data-baseweb="select"] > div,
-[data-baseweb="input"] > div {
-    background: #111e30;
-    border-color: #2a3d56;
-    border-radius: 11px;
-}
-
-[data-baseweb="select"] span,
-[data-baseweb="input"] input {
-    color: #eef4fb;
-}
-
-[data-testid="stDataFrame"] {
-    border: 1px solid var(--line);
+    background: #151f1d;
+    border: 1px solid #293a33;
     border-radius: 14px;
-    overflow: hidden;
+    padding: 17px;
 }
 
-[data-testid="stProgressBar"] > div > div {
-    background: linear-gradient(90deg, #0fa66f, #4be6a8);
-    border-radius: 20px;
+div[data-testid="stMetricValue"] {
+    color: #4be39a;
+    font-weight: 800;
 }
+
+div[data-testid="stMetricLabel"] {
+    color: #a4b2aa;
+}
+
+.stButton button {
+    background: #31c985;
+    color: #07140d;
+    border: none;
+    border-radius: 11px;
+    font-weight: 800;
+    min-height: 43px;
+    transition: .2s;
+}
+
+.stButton button:hover {
+    background: #4be39a;
+    color: #07140d;
+    border: none;
+}
+
+div[data-testid="stTextInput"] input,
+div[data-testid="stSelectbox"] div[data-baseweb="select"] {
+    background: #151f1d;
+    border-radius: 10px;
+}
+
+.hero {
+    background: linear-gradient(120deg, #142a21, #17201f 65%, #101719);
+    border: 1px solid #2c493a;
+    border-radius: 20px;
+    padding: 27px;
+    margin: 5px 0 25px 0;
+}
+
+.hero-small {
+    color: #55e5a1;
+    letter-spacing: 4px;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.hero-title {
+    font-size: 35px;
+    font-weight: 900;
+    letter-spacing: -1px;
+    margin-top: 5px;
+}
+
+.hero-desc {
+    color: #a6b9ad;
+    font-size: 13px;
+    margin-top: 5px;
+}
+
+.match-card {
+    background: #151e20;
+    border: 1px solid #2b3937;
+    border-radius: 15px;
+    padding: 18px;
+    margin: 10px 0;
+}
+
+.match-vs {
+    text-align: center;
+    color: #4be39a;
+    font-weight: 900;
+    font-size: 19px;
+}
+
+.match-date {
+    color: #9caaa2;
+    font-size: 11px;
+    margin-top: 9px;
+}
+
+.prediction-box {
+    background: linear-gradient(130deg, #142c21, #17221e);
+    border: 1px solid #34734f;
+    border-radius: 18px;
+    padding: 25px;
+    text-align: center;
+    margin: 15px 0;
+}
+
+.prediction-number {
+    font-size: 62px;
+    color: #4be39a;
+    font-weight: 900;
+}
+
+.prediction-label {
+    color: #9eb6a6;
+    font-size: 11px;
+    letter-spacing: 3px;
+}
+
+.score-card {
+    background: #151f1d;
+    border: 1px solid #30443a;
+    border-radius: 12px;
+    padding: 13px 5px;
+    text-align: center;
+}
+
+.score-value {
+    font-size: 21px;
+    font-weight: 900;
+}
+
+.score-prob {
+    color: #4be39a;
+    font-size: 12px;
+}
+
+.form-pill {
+    display: inline-block;
+    padding: 6px 10px;
+    margin: 3px;
+    border-radius: 7px;
+    font-weight: 900;
+    font-size: 12px;
+}
+
+.form-W { background: #16452e; color: #55e5a1; }
+.form-D { background: #4a3c18; color: #f4d36a; }
+.form-L { background: #4a2027; color: #ff8290; }
 
 hr {
-    border-color: var(--line) !important;
-}
-
-div[data-testid="stAlert"] {
-    border-radius: 12px;
-    border: 1px solid var(--line);
+    border-color: #293630;
 }
 
 footer {
     visibility: hidden;
 }
 
-@media (max-width: 700px) {
-    [data-testid="stMain"] .block-container {
-        padding-left: 1rem;
-        padding-right: 1rem;
-        padding-top: 1rem;
-    }
-
-    .hero {
-        padding: 23px 20px;
-        border-radius: 17px;
-    }
-
-    .hero-subtitle {
-        font-size: 12px;
-    }
+@media(max-width:600px) {
+    .hero-title { font-size: 27px; }
+    .hero { padding: 19px; }
 }
 </style>
 """, unsafe_allow_html=True)
 
 st.markdown("""
 <div class="hero">
-    <div class="hero-kicker">Football intelligence platform</div>
-    <div class="hero-title">
-        FOOTBALL <span style="color:#20d890">AI</span>
-    </div>
-    <div class="hero-subtitle">
-        Analiza spotkań • Model statystyczny • Centrum prognoz
-    </div>
-    <div class="hero-pill">
-        ● SYSTEM ANALITYCZNY ONLINE
+    <div class="hero-small">FOOTBALL INTELLIGENCE</div>
+    <div class="hero-title">FOOTBALL <span style="color:#4be39a">AI PRO</span></div>
+    <div class="hero-desc">
+        Analiza meczów • Model Poissona • Historia prognoz
     </div>
 </div>
 """, unsafe_allow_html=True)
 
 
-# ==========================================
+# =========================================================
+# SECRETS
+# =========================================================
+
+def get_secret(name):
+    try:
+        return str(st.secrets[name]).strip().strip('"').strip("'")
+    except Exception:
+        return ""
+
+
+# =========================================================
 # SUPABASE
-# ==========================================
+# =========================================================
 
 @st.cache_resource
 def get_supabase():
     try:
-        return create_client(
-            st.secrets["SUPABASE_URL"].rstrip("/"),
-            st.secrets["SUPABASE_KEY"]
-        )
-    except Exception:
+        url = get_secret("SUPABASE_URL").rstrip("/")
+        key = get_secret("SUPABASE_KEY")
+
+        # Usuwanie przypadkowych końcówek adresu
+        if url.endswith("/rest/v1"):
+            url = url[:-8].rstrip("/")
+
+        if not url.startswith("https://"):
+            raise ValueError("SUPABASE_URL musi zaczynać się od https://")
+
+        if ".supabase.co" not in url:
+            raise ValueError("Nieprawidłowy adres projektu Supabase.")
+
+        if not key:
+            raise ValueError("Brak SUPABASE_KEY w Secrets.")
+
+        return create_client(url, key)
+
+    except Exception as error:
+        st.error(f"Błąd połączenia Supabase: {error}")
         return None
 
 
@@ -281,14 +273,13 @@ def save_prediction(data):
     db = get_supabase()
 
     if db is None:
-        st.error("Brak połączenia z Supabase.")
         return False
 
     try:
         db.table("predictions").insert(data).execute()
         return True
     except Exception as error:
-        st.error(f"Błąd zapisu: {error}")
+        st.error(f"Błąd zapisu prognozy: {error}")
         return False
 
 
@@ -306,6 +297,7 @@ def load_history():
             .limit(200)
             .execute()
         )
+
         return result.data or []
 
     except Exception as error:
@@ -313,25 +305,18 @@ def load_history():
         return []
 
 
-# ==========================================
+# =========================================================
 # API NINJAS
-# ==========================================
+# =========================================================
 
-def get_api_key():
-    try:
-        return st.secrets["API_NINJAS_KEY"]
-    except Exception:
-        return None
-
-
-@st.cache_data(ttl=900, show_spinner=False)
-def get_league_matches(league, season, api_key):
+@st.cache_data(ttl=1800, show_spinner=False)
+def get_league_matches(league, api_key, season):
     headers = {"X-Api-Key": api_key}
     matches = []
 
-    for offset in range(0, 1000, 50):
+    for offset in range(0, 250, 50):
         response = requests.get(
-            f"{API_URL}/soccermatches",
+            API_URL,
             headers=headers,
             params={
                 "league": league,
@@ -345,93 +330,84 @@ def get_league_matches(league, season, api_key):
             raise Exception("Nieprawidłowy klucz API Ninjas.")
 
         if response.status_code == 403:
-            raise Exception("Brak dostępu do tych danych w planie API.")
+            raise Exception("Brak dostępu do tej ligi.")
 
         if response.status_code == 429:
             raise Exception("Przekroczono limit zapytań API.")
 
         response.raise_for_status()
-        data = response.json()
+        result = response.json()
 
-        if not isinstance(data, list):
-            raise Exception("API zwróciło nieprawidłowe dane.")
+        # Obsługa różnych formatów odpowiedzi API
+        if isinstance(result, dict):
+            if result.get("success") is False:
+                raise Exception(str(result.get("message", result)))
 
-        matches.extend(data)
+            result = result.get("data", [])
 
-        if len(data) < 50:
+        if not isinstance(result, list):
+            break
+
+        if not result:
+            break
+
+        matches.extend(result)
+
+        if len(result) < 50:
             break
 
     return matches
 
 
 def load_all_matches():
-    api_key = get_api_key()
+    api_key = get_secret("API_NINJAS_KEY")
 
     if not api_key:
-        st.error("Brak API_NINJAS_KEY w Secrets.")
+        st.error("Brak API_NINJAS_KEY w Streamlit Secrets.")
         return [], {}
+
+    current_year = datetime.now(WARSAW).year
 
     all_matches = []
     errors = {}
 
     for league_name, league_code in LEAGUES.items():
         try:
-            matches = get_league_matches(
+            league_matches = get_league_matches(
                 league_code,
-                SEASON,
-                api_key
+                api_key,
+                current_year
             )
 
-            for match in matches:
+            for match in league_matches:
                 match["league_name"] = league_name
 
-            all_matches.extend(matches)
+            all_matches.extend(league_matches)
 
         except Exception as error:
             errors[league_name] = str(error)
 
-    return all_matches, errors
+    # Usuwanie duplikatów
+    unique = {}
 
-# ============================================================
-# CZĘŚĆ 2/3 — TERMINARZ, FORMA DRUŻYN I ANALIZA POISSONA
-# ============================================================
+    for match in all_matches:
+        match_id = match.get("game_id") or match.get("id")
 
-def get_match_datetime(match):
-    """Odczytuje datę i godzinę meczu z różnych formatów API."""
-    possible_dates = [
-        match.get("date"),
-        match.get("match_date"),
-        match.get("datetime"),
-        match.get("fixture", {}).get("date") if isinstance(match.get("fixture"), dict) else None,
-    ]
+        if match_id:
+            unique[str(match_id)] = match
 
-    for value in possible_dates:
-        if not value:
-            continue
+    return list(unique.values()), errors
 
-        try:
-            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
 
-            if parsed.tzinfo is None:
-                parsed = parsed.replace(tzinfo=ZoneInfo("UTC"))
-
-            return parsed.astimezone(WARSAW)
-        except Exception:
-            try:
-                parsed = datetime.strptime(str(value)[:10], "%Y-%m-%d")
-                return parsed.replace(tzinfo=WARSAW)
-            except Exception:
-                continue
-
-    return None
-
+# =========================================================
+# OBSŁUGA MECZÓW
+# =========================================================
 
 def get_team_name(team):
     if isinstance(team, dict):
         return (
             team.get("name")
             or team.get("team_name")
-            or team.get("displayName")
             or "Nieznana drużyna"
         )
 
@@ -439,99 +415,141 @@ def get_team_name(team):
 
 
 def get_match_teams(match):
-    home = (
-        match.get("homeTeam")
-        or match.get("home_team")
-        or match.get("home")
-        or {}
-    )
-
-    away = (
-        match.get("awayTeam")
-        or match.get("away_team")
-        or match.get("away")
-        or {}
-    )
+    home = match.get("home_team") or match.get("homeTeam") or {}
+    away = match.get("away_team") or match.get("awayTeam") or {}
 
     return get_team_name(home), get_team_name(away)
 
 
-def get_match_status(match):
-    return str(
-        match.get("status")
-        or match.get("fixture", {}).get("status", {}).get("short", "")
-        if isinstance(match.get("fixture"), dict)
-        else match.get("status", "")
-    ).upper()
+def get_team_id(team):
+    if isinstance(team, dict):
+        return str(team.get("team_id") or team.get("id") or "")
+    return str(team or "")
 
 
-def get_match_score(match):
-    score = match.get("score")
+def get_match_id(match):
+    return str(match.get("game_id") or match.get("id") or "")
 
-    if isinstance(score, str) and "-" in score:
+
+def get_match_date(match):
+    value = (
+        match.get("start_time")
+        or match.get("datetime")
+        or match.get("date")
+        or match.get("utcDate")
+    )
+
+    if not value:
+        return None
+
+    try:
+        parsed = datetime.fromisoformat(
+            str(value).replace("Z", "+00:00")
+        )
+
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=ZoneInfo("UTC"))
+
+        return parsed.astimezone(WARSAW)
+
+    except Exception:
         try:
-            parts = score.replace(" ", "").split("-")
-            return int(parts[0]), int(parts[1])
+            parsed = datetime.strptime(str(value)[:10], "%Y-%m-%d")
+            return parsed.replace(tzinfo=WARSAW)
         except Exception:
-            pass
-
-    if isinstance(score, dict):
-        home = score.get("home")
-        away = score.get("away")
-
-        if home is not None and away is not None:
-            return int(home), int(away)
-
-    home_score = match.get("home_score")
-    away_score = match.get("away_score")
-
-    if home_score is not None and away_score is not None:
-        return int(home_score), int(away_score)
-
-    return None, None
+            return None
 
 
-def team_form(team_name, matches, limit=8):
-    """Analizuje ostatnie wyniki drużyny."""
+def get_status(match):
+    return str(match.get("status", "")).lower()
+
+
+def is_finished(match):
+    return get_status(match) in [
+        "final", "finished", "ft", "aet", "pen"
+    ]
+
+
+def get_score(match):
+    home = match.get("home_score")
+    away = match.get("away_score")
+
+    if home is None or away is None:
+        score = match.get("score")
+
+        if isinstance(score, dict):
+            home = score.get("home")
+            away = score.get("away")
+
+        elif isinstance(score, str) and "-" in score:
+            try:
+                parts = score.replace(" ", "").split("-")
+                home, away = int(parts[0]), int(parts[1])
+            except Exception:
+                return None, None
+
+    try:
+        if home is None or away is None:
+            return None, None
+
+        return int(home), int(away)
+
+    except Exception:
+        return None, None
+
+
+# =========================================================
+# FORMA DRUŻYN
+# =========================================================
+
+def team_form(team_id, team_name, matches):
     results = []
 
     for match in matches:
+        if not is_finished(match):
+            continue
+
         home, away = get_match_teams(match)
 
-        if team_name.lower() not in (home.lower(), away.lower()):
+        home_obj = match.get("home_team") or match.get("homeTeam") or {}
+        away_obj = match.get("away_team") or match.get("awayTeam") or {}
+
+        home_id = get_team_id(home_obj)
+        away_id = get_team_id(away_obj)
+
+        is_home = (
+            str(team_id) == home_id if team_id
+            else home.lower() == team_name.lower()
+        )
+
+        is_away = (
+            str(team_id) == away_id if team_id
+            else away.lower() == team_name.lower()
+        )
+
+        if not is_home and not is_away:
             continue
 
-        status = get_match_status(match)
+        goals_home, goals_away = get_score(match)
 
-        if status not in ["FINISHED", "FT", "AET", "PEN", "MATCH FINISHED"]:
+        if goals_home is None:
             continue
 
-        home_goals, away_goals = get_match_score(match)
-
-        if home_goals is None or away_goals is None:
-            continue
-
-        is_home = home.lower() == team_name.lower()
-
-        scored = home_goals if is_home else away_goals
-        conceded = away_goals if is_home else home_goals
+        scored = goals_home if is_home else goals_away
+        conceded = goals_away if is_home else goals_home
 
         if scored > conceded:
             result = "W"
-            points = 3
         elif scored == conceded:
             result = "D"
-            points = 1
         else:
             result = "L"
-            points = 0
 
         results.append({
-            "result": result,
-            "points": points,
+            "date": get_match_date(match),
             "scored": scored,
             "conceded": conceded,
-            "date": get_match_datetime(match)
+            "result": result
         })
 
     results.sort(
@@ -539,967 +557,756 @@ def team_form(team_name, matches, limit=8):
         reverse=True
     )
 
-    results = results[:limit]
+    results = results[:5]
 
     if not results:
         return {
-            "matches": 0,
-            "points": 0,
-            "wins": 0,
-            "draws": 0,
-            "losses": 0,
             "scored": 1.35,
             "conceded": 1.35,
-            "average_scored": 1.35,
-            "average_conceded": 1.35,
-            "form": "BRAK DANYCH",
+            "count": 0,
             "results": []
         }
 
-    wins = sum(1 for x in results if x["result"] == "W")
-    draws = sum(1 for x in results if x["result"] == "D")
-    losses = sum(1 for x in results if x["result"] == "L")
-
-    scored = sum(x["scored"] for x in results)
-    conceded = sum(x["conceded"] for x in results)
-
     return {
-        "matches": len(results),
-        "points": sum(x["points"] for x in results),
-        "wins": wins,
-        "draws": draws,
-        "losses": losses,
-        "scored": scored,
-        "conceded": conceded,
-        "average_scored": scored / len(results),
-        "average_conceded": conceded / len(results),
-        "form": "".join(x["result"] for x in results),
+        "scored": sum(x["scored"] for x in results) / len(results),
+        "conceded": sum(x["conceded"] for x in results) / len(results),
+        "count": len(results),
         "results": results
     }
 
 
 def prepare_match(match, all_matches):
-    home, away = get_match_teams(match)
+    home_obj = match.get("home_team") or match.get("homeTeam") or {}
+    away_obj = match.get("away_team") or match.get("awayTeam") or {}
+
+    home = get_team_name(home_obj)
+    away = get_team_name(away_obj)
+
+    home_id = get_team_id(home_obj)
+    away_id = get_team_id(away_obj)
+
+    home_form = team_form(home_id, home, all_matches)
+    away_form = team_form(away_id, away, all_matches)
+
+    match_date = get_match_date(match)
 
     return {
+        "id": get_match_id(match),
+        "league": match.get("league_name") or match.get("league", ""),
         "home": home,
         "away": away,
-        "date": get_match_datetime(match),
-        "status": get_match_status(match),
-        "home_form": team_form(home, all_matches),
-        "away_form": team_form(away, all_matches),
-        "score": get_match_score(match),
+        "home_id": home_id,
+        "away_id": away_id,
+        "date": match_date.strftime("%d.%m.%Y %H:%M") if match_date else "Brak daty",
+        "match_date": match_date.isoformat() if match_date else "",
+        "status": get_status(match),
+        "home_scored": home_form["scored"],
+        "home_conceded": home_form["conceded"],
+        "away_scored": away_form["scored"],
+        "away_conceded": away_form["conceded"],
+        "home_games": home_form["count"],
+        "away_games": away_form["count"],
+        "home_results": home_form["results"],
+        "away_results": away_form["results"],
         "original": match
     }
 
 
-# ============================================================
-# AUTOMATYCZNE ROZLICZANIE PROGNOZ
-# ============================================================
+# =========================================================
+# MODEL POISSONA
+# =========================================================
 
-def settle_predictions(matches):
-    supabase = get_supabase()
+def poisson_probability(goals, expected):
+    if expected <= 0:
+        return 1.0 if goals == 0 else 0.0
 
-    if supabase is None:
-        return
-
-    try:
-        history = load_history()
-
-        for prediction in history:
-            if prediction.get("settled"):
-                continue
-
-            predicted_home = prediction.get("home_team")
-            predicted_away = prediction.get("away_team")
-
-            for match in matches:
-                home, away = get_match_teams(match)
-
-                if (
-                    home.lower() != str(predicted_home).lower()
-                    or away.lower() != str(predicted_away).lower()
-                ):
-                    continue
-
-                status = get_match_status(match)
-
-                if status not in ["FINISHED", "FT", "AET", "PEN", "MATCH FINISHED"]:
-                    continue
-
-                home_goals, away_goals = get_match_score(match)
-
-                if home_goals is None or away_goals is None:
-                    continue
-
-                predicted_result = prediction.get("prediction", "")
-                actual_result = (
-                    "1" if home_goals > away_goals
-                    else "X" if home_goals == away_goals
-                    else "2"
-                )
-
-                correct = predicted_result == actual_result
-
-                try:
-                    supabase.table("predictions").update({
-                        "settled": True,
-                        "actual_score": f"{home_goals}-{away_goals}",
-                        "correct": correct
-                    }).eq("id", prediction.get("id")).execute()
-                except Exception:
-                    pass
-
-                break
-
-    except Exception:
-        pass
-
-
-# ============================================================
-# MODEL MATEMATYCZNY — ROZKŁAD POISSONA
-# ============================================================
-
-def poisson_probability(lam, goals):
-    try:
-        return (
-            math.exp(-lam)
-            * (lam ** goals)
-            / math.factorial(goals)
-        )
-    except Exception:
-        return 0.0
+    return (
+        math.exp(-expected)
+        * expected ** goals
+        / math.factorial(goals)
+    )
 
 
 def percentage(value):
     return round(value * 100, 1)
 
 
-def calculate_model(home_form, away_form):
-    """Oblicza prawdopodobieństwa na podstawie formy i goli."""
+def calculate_model(
+    home_scored,
+    home_conceded,
+    away_scored,
+    away_conceded
+):
+    expected_home = (home_scored + away_conceded) / 2
+    expected_away = (away_scored + home_conceded) / 2
 
-    home_attack = home_form["average_scored"]
-    home_defense = home_form["average_conceded"]
-
-    away_attack = away_form["average_scored"]
-    away_defense = away_form["average_conceded"]
-
-    # Średnie ligowe są przybliżeniem, jeśli API nie dostarcza tabeli.
-    league_average = 1.35
-
-    home_attack_strength = home_attack / league_average
-    away_attack_strength = away_attack / league_average
-
-    home_defense_strength = home_defense / league_average
-    away_defense_strength = away_defense / league_average
-
-    expected_home = (
-        league_average
-        * home_attack_strength
-        * away_defense_strength
-        * 1.12
-    )
-
-    expected_away = (
-        league_average
-        * away_attack_strength
-        * home_defense_strength
-        * 0.90
-    )
-
-    expected_home = max(0.15, min(expected_home, 4.5))
-    expected_away = max(0.15, min(expected_away, 4.5))
+    expected_home = max(0.1, min(expected_home * 1.08, 5))
+    expected_away = max(0.1, min(expected_away * 0.94, 5))
 
     home_win = 0
     draw = 0
     away_win = 0
+    btts = 0
+    over_15 = 0
     over_25 = 0
-    under_25 = 0
-    btts_yes = 0
-    btts_no = 0
+    over_35 = 0
+    scores = []
 
-    score_probabilities = []
-
-    for home_goals in range(8):
-        for away_goals in range(8):
+    for h in range(11):
+        for a in range(11):
             probability = (
-                poisson_probability(expected_home, home_goals)
-                * poisson_probability(expected_away, away_goals)
+                poisson_probability(h, expected_home)
+                * poisson_probability(a, expected_away)
             )
 
-            score_probabilities.append({
-                "score": f"{home_goals}-{away_goals}",
-                "home_goals": home_goals,
-                "away_goals": away_goals,
-                "probability": probability
-            })
-
-            if home_goals > away_goals:
+            if h > a:
                 home_win += probability
-            elif home_goals == away_goals:
+            elif h == a:
                 draw += probability
             else:
                 away_win += probability
 
-            if home_goals + away_goals > 2:
-                over_25 += probability
-            else:
-                under_25 += probability
+            if h > 0 and a > 0:
+                btts += probability
 
-            if home_goals > 0 and away_goals > 0:
-                btts_yes += probability
-            else:
-                btts_no += probability
+            if h + a >= 2:
+                over_15 += probability
+
+            if h + a >= 3:
+                over_25 += probability
+
+            if h + a >= 4:
+                over_35 += probability
+
+            scores.append((h, a, probability))
 
     total = home_win + draw + away_win
 
-    if total > 0:
+    if total:
         home_win /= total
         draw /= total
         away_win /= total
 
-    score_probabilities.sort(
-        key=lambda x: x["probability"],
-        reverse=True
-    )
+    scores.sort(key=lambda x: x[2], reverse=True)
 
     return {
+        "home_goals": expected_home,
+        "away_goals": expected_away,
         "home_win": home_win,
         "draw": draw,
         "away_win": away_win,
+        "btts": btts,
+        "over_15": over_15,
         "over_25": over_25,
-        "under_25": under_25,
-        "btts_yes": btts_yes,
-        "btts_no": btts_no,
-        "expected_home": expected_home,
-        "expected_away": expected_away,
-        "top_scores": score_probabilities[:5]
+        "over_35": over_35,
+        "scores": scores[:5]
     }
 
 
-# ============================================================
-# WYŚWIETLANIE ANALIZY MECZU
-# ============================================================
+# =========================================================
+# ANALIZA MECZU
+# =========================================================
 
-def show_form(form):
-    results = form.get("form", "")
-
-    if not results or results == "BRAK DANYCH":
-        st.caption("Brak wystarczających danych o ostatniej formie.")
+def show_form(results):
+    if not results:
+        st.caption("Brak wystarczających danych.")
         return
 
-    html = '<div class="form-row">'
+    html = ""
 
-    for result in results:
-        css_class = {
-            "W": "form-win",
-            "D": "form-draw",
-            "L": "form-loss"
-        }.get(result, "form-draw")
-
-        html += f'<span class="form-pill {css_class}">{result}</span>'
-
-    html += "</div>"
+    for item in results:
+        result = item["result"]
+        html += f'<span class="form-pill form-{result}">{result}</span>'
 
     st.markdown(html, unsafe_allow_html=True)
 
 
-def show_analysis(match, all_matches):
-    prepared = prepare_match(match, all_matches)
+def show_analysis(match):
+    model = calculate_model(
+        match["home_scored"],
+        match["home_conceded"],
+        match["away_scored"],
+        match["away_conceded"]
+    )
 
-    home = prepared["home"]
-    away = prepared["away"]
-
-    home_form = prepared["home_form"]
-    away_form = prepared["away_form"]
-
-    st.markdown(
-        f"""
-        <div class="match-hero">
-            <div class="match-team">
-                <div class="match-team-name">{home}</div>
-                <div class="match-team-label">GOSPODARZE</div>
+    st.markdown(f"""
+    <div class="match-card">
+        <div style="display:flex;justify-content:space-around;align-items:center;">
+            <div style="text-align:center;flex:1;font-size:20px;font-weight:900;">
+                {match['home']}
             </div>
             <div class="match-vs">VS</div>
-            <div class="match-team">
-                <div class="match-team-name">{away}</div>
-                <div class="match-team-label">GOŚCIE</div>
+            <div style="text-align:center;flex:1;font-size:20px;font-weight:900;">
+                {match['away']}
             </div>
         </div>
-        """,
-        unsafe_allow_html=True
-    )
+        <div style="text-align:center;margin-top:12px;color:#9caaa2;font-size:12px;">
+            {match['league']} • {match['date']}
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
-    if prepared["date"]:
-        st.caption(
-            "Termin: "
-            + prepared["date"].strftime("%d.%m.%Y • %H:%M")
+    if match["home_games"] < 5 or match["away_games"] < 5:
+        st.warning(
+            "Jedna z drużyn ma mniej niż 5 dostępnych ostatnich meczów. "
+            "Model wykorzystuje wtedy średnią zastępczą."
         )
 
-    st.markdown("### 📊 Ostatnia forma")
+    st.markdown("### 📊 FORMA DRUŻYN")
 
-    col1, col2 = st.columns(2)
+    c1, c2 = st.columns(2)
 
-    with col1:
-        st.markdown(f"**{home}**")
-        show_form(home_form)
+    with c1:
+        st.markdown(f"**{match['home']}**")
+        show_form(match["home_results"])
+        st.metric("Gole strzelone / mecz", f"{match['home_scored']:.2f}")
+        st.metric("Gole stracone / mecz", f"{match['home_conceded']:.2f}")
+        st.caption(f"Liczba analizowanych meczów: {match['home_games']}")
 
-        st.metric(
-            "Średnia goli strzelonych",
-            f"{home_form['average_scored']:.2f}"
-        )
+    with c2:
+        st.markdown(f"**{match['away']}**")
+        show_form(match["away_results"])
+        st.metric("Gole strzelone / mecz", f"{match['away_scored']:.2f}")
+        st.metric("Gole stracone / mecz", f"{match['away_conceded']:.2f}")
+        st.caption(f"Liczba analizowanych meczów: {match['away_games']}")
 
-        st.metric(
-            "Średnia goli straconych",
-            f"{home_form['average_conceded']:.2f}"
-        )
-
-    with col2:
-        st.markdown(f"**{away}**")
-        show_form(away_form)
-
-        st.metric(
-            "Średnia goli strzelonych",
-            f"{away_form['average_scored']:.2f}"
-        )
-
-        st.metric(
-            "Średnia goli straconych",
-            f"{away_form['average_conceded']:.2f}"
-        )
-
-    analysis = calculate_model(home_form, away_form)
-
-    st.markdown("---")
-    st.markdown("### 🧠 Prawdopodobieństwo wyniku")
+    st.divider()
+    st.markdown("### 🧠 PROGNOZA 1X2")
 
     c1, c2, c3 = st.columns(3)
+    c1.metric("1 — Gospodarze", f"{percentage(model['home_win'])}%")
+    c2.metric("X — Remis", f"{percentage(model['draw'])}%")
+    c3.metric("2 — Goście", f"{percentage(model['away_win'])}%")
 
-    c1.metric("1 — wygrana gospodarzy", f"{percentage(analysis['home_win'])}%")
-    c2.metric("X — remis", f"{percentage(analysis['draw'])}%")
-    c3.metric("2 — wygrana gości", f"{percentage(analysis['away_win'])}%")
+    st.progress(model["home_win"])
+    st.caption("Wygrana gospodarzy")
 
-    st.markdown("### ⚽ Gole")
+    st.progress(model["draw"])
+    st.caption("Remis")
 
-    c1, c2 = st.columns(2)
+    st.progress(model["away_win"])
+    st.caption("Wygrana gości")
 
-    c1.metric(
-        "Over 2.5",
-        f"{percentage(analysis['over_25'])}%"
-    )
-
-    c2.metric(
-        "Under 2.5",
-        f"{percentage(analysis['under_25'])}%"
-    )
+    st.divider()
+    st.markdown("### ⚽ BTTS")
 
     c1, c2 = st.columns(2)
+    c1.metric("Obie strzelą — TAK", f"{percentage(model['btts'])}%")
+    c2.metric("Obie strzelą — NIE", f"{percentage(1-model['btts'])}%")
 
-    c1.metric(
-        "Obie strzelą — TAK",
-        f"{percentage(analysis['btts_yes'])}%"
-    )
+    st.markdown("### 📈 OVER / UNDER")
 
-    c2.metric(
-        "Obie strzelą — NIE",
-        f"{percentage(analysis['btts_no'])}%"
-    )
+    table = pd.DataFrame([
+        {
+            "Rynek": "Over 1.5",
+            "Over": f"{percentage(model['over_15'])}%",
+            "Under": f"{percentage(1-model['over_15'])}%"
+        },
+        {
+            "Rynek": "Over 2.5",
+            "Over": f"{percentage(model['over_25'])}%",
+            "Under": f"{percentage(1-model['over_25'])}%"
+        },
+        {
+            "Rynek": "Over 3.5",
+            "Over": f"{percentage(model['over_35'])}%",
+            "Under": f"{percentage(1-model['over_35'])}%"
+        }
+    ])
 
-    st.markdown("### 🎯 Przewidywana liczba goli")
+    st.dataframe(table, use_container_width=True, hide_index=True)
 
-    c1, c2 = st.columns(2)
+    st.markdown("### 🎯 NAJBARDZIEJ PRAWDOPODOBNE WYNIKI")
 
-    c1.metric(
-        home,
-        f"{analysis['expected_home']:.2f}"
-    )
+    columns = st.columns(5)
 
-    c2.metric(
-        away,
-        f"{analysis['expected_away']:.2f}"
-    )
-
-    st.markdown("### 🔢 Najbardziej prawdopodobne wyniki")
-
-    score_columns = st.columns(5)
-
-    for index, score in enumerate(analysis["top_scores"]):
-        with score_columns[index]:
-            st.markdown(
-                f"""
-                <div class="score-card">
-                    <div class="score-number">{score['score']}</div>
-                    <div class="score-percent">
-                        {percentage(score['probability'])}%
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-    outcomes = {
-        "1": analysis["home_win"],
-        "X": analysis["draw"],
-        "2": analysis["away_win"]
-    }
-
-    best_prediction = max(outcomes, key=outcomes.get)
-    confidence = percentage(outcomes[best_prediction])
-
-    st.markdown("---")
-
-    st.markdown(
-        f"""
-        <div class="prediction-card">
-            <div class="prediction-label">PROGNOZA MODELU</div>
-            <div class="prediction-main">{best_prediction}</div>
-            <div class="prediction-confidence">
-                Prawdopodobieństwo: {confidence}%
+    for index, (h, a, probability) in enumerate(model["scores"]):
+        with columns[index]:
+            st.markdown(f"""
+            <div class="score-card">
+                <div class="score-value">{h}:{a}</div>
+                <div class="score-prob">{percentage(probability)}%</div>
             </div>
-            <div class="prediction-note">
-                Wynik matematyczny modelu Poissona. Nie jest gwarancją wyniku.
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
+            """, unsafe_allow_html=True)
 
-    return {
-        "home_team": home,
-        "away_team": away,
-        "prediction": best_prediction,
-        "confidence": confidence,
-        "expected_home": round(analysis["expected_home"], 2),
-        "expected_away": round(analysis["expected_away"], 2),
-        "top_score": analysis["top_scores"][0]["score"],
-        "analysis": analysis
-    }
+    winner = max([
+        ("1", model["home_win"]),
+        ("X", model["draw"]),
+        ("2", model["away_win"])
+    ], key=lambda x: x[1])
 
-# ============================================================
-# CZĘŚĆ 3/3 — MENU, TERMINARZ, ANALIZA, HISTORIA
-# ============================================================
+    st.markdown(f"""
+    <div class="prediction-box">
+        <div class="prediction-label">GŁÓWNA PROGNOZA MODELU</div>
+        <div class="prediction-number">{winner[0]}</div>
+        <div style="font-weight:800;">Prawdopodobieństwo: {percentage(winner[1])}%</div>
+    </div>
+    """, unsafe_allow_html=True)
 
-# Dodatkowe style
-st.markdown("""
-<style>
-.form-row {
-    display: flex;
-    gap: 7px;
-    flex-wrap: wrap;
-    margin: 10px 0 16px 0;
-}
-.form-pill {
-    width: 31px;
-    height: 31px;
-    border-radius: 9px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 800;
-    font-size: 13px;
-}
-.form-win { background: #123d2b; color: #43e59a; }
-.form-draw { background: #403718; color: #f5ce61; }
-.form-loss { background: #481e25; color: #ff7180; }
-
-.match-hero {
-    display: flex;
-    align-items: center;
-    justify-content: space-around;
-    gap: 15px;
-    padding: 28px 18px;
-    border: 1px solid rgba(255,255,255,.09);
-    border-radius: 18px;
-    background: linear-gradient(130deg, #17251f, #171b20);
-    margin: 15px 0;
-}
-.match-team { text-align: center; flex: 1; min-width: 0; }
-.match-team-name {
-    font-size: clamp(17px, 3vw, 25px);
-    font-weight: 800;
-    overflow-wrap: anywhere;
-}
-.match-team-label {
-    color: #8d9b93;
-    font-size: 10px;
-    letter-spacing: 2px;
-    margin-top: 7px;
-}
-.match-vs {
-    color: #47df98;
-    font-weight: 900;
-    font-size: 18px;
-}
-.score-card {
-    text-align: center;
-    padding: 13px 5px;
-    border: 1px solid rgba(255,255,255,.1);
-    border-radius: 12px;
-    background: #171d20;
-}
-.score-number { font-size: 21px; font-weight: 900; }
-.score-percent { color: #49df99; font-size: 12px; margin-top: 5px; }
-.prediction-card {
-    text-align: center;
-    padding: 25px;
-    border-radius: 18px;
-    border: 1px solid rgba(68,225,151,.3);
-    background: linear-gradient(135deg, #142d23, #18211f);
-    margin: 18px 0;
-}
-.prediction-label {
-    font-size: 11px;
-    letter-spacing: 3px;
-    color: #8da99a;
-}
-.prediction-main {
-    font-size: 65px;
-    line-height: 1.2;
-    font-weight: 900;
-    color: #4be39a;
-}
-.prediction-confidence { font-size: 17px; font-weight: 700; }
-.prediction-note { color: #93a099; font-size: 11px; margin-top: 10px; }
-div[data-testid="stSidebar"] {
-    border-right: 1px solid rgba(255,255,255,.08);
-}
-div[data-testid="stSidebar"] button {
-    border-radius: 10px;
-}
-@media(max-width:600px) {
-    .match-hero { padding: 20px 8px; }
-    .score-card { padding: 10px 2px; }
-    .score-number { font-size: 17px; }
-}
-</style>
-""", unsafe_allow_html=True)
+    return model
 
 
-# ============================================================
+# =========================================================
+# AUTOMATYCZNE ROZLICZANIE
+# =========================================================
+
+def settle_predictions(matches):
+    db = get_supabase()
+
+    if db is None:
+        return
+
+    try:
+        history = load_history()
+
+        for prediction in history:
+            if prediction.get("status") == "finished":
+                continue
+
+            fixture_id = str(prediction.get("fixture_id", ""))
+
+            if not fixture_id:
+                continue
+
+            for match in matches:
+                if get_match_id(match) != fixture_id:
+                    continue
+
+                if not is_finished(match):
+                    break
+
+                home_goals, away_goals = get_score(match)
+
+                if home_goals is None:
+                    break
+
+                db.table("predictions").update({
+                    "actual_home_goals": home_goals,
+                    "actual_away_goals": away_goals,
+                    "status": "finished"
+                }).eq("fixture_id", fixture_id).execute()
+
+                break
+
+    except Exception as error:
+        st.warning(f"Automatyczne rozliczanie: {error}")
+
+
+# =========================================================
 # STAN APLIKACJI
-# ============================================================
+# =========================================================
 
-if "page" not in st.session_state:
-    st.session_state.page = "TERMINARZ"
+if "all_matches" not in st.session_state:
+    st.session_state.all_matches = []
 
 if "selected_match" not in st.session_state:
     st.session_state.selected_match = None
 
-if "matches_cache" not in st.session_state:
-    st.session_state.matches_cache = []
+if "api_errors" not in st.session_state:
+    st.session_state.api_errors = {}
+
+if "analysis_saved" not in st.session_state:
+    st.session_state.analysis_saved = False
 
 if "last_refresh" not in st.session_state:
     st.session_state.last_refresh = None
 
 
-def open_analysis(match):
-    st.session_state.selected_match = match
-    st.session_state.page = "ANALIZA MECZU"
-
-
-def open_calendar():
-    st.session_state.page = "TERMINARZ"
-    st.session_state.selected_match = None
-
-
-# ============================================================
+# =========================================================
 # MENU BOCZNE
-# ============================================================
+# =========================================================
 
 with st.sidebar:
     st.markdown("""
-    <div style="padding:10px 0 25px 0;">
-        <div style="font-size:12px;letter-spacing:4px;color:#48df99;font-weight:900;">
+    <div style="padding:12px 0 25px 0;">
+        <div style="color:#4be39a;font-size:11px;letter-spacing:4px;font-weight:900;">
             FOOTBALL
         </div>
-        <div style="font-size:27px;font-weight:900;letter-spacing:-1px;">
-            AI <span style="color:#48df99;">PRO</span>
+        <div style="font-size:27px;font-weight:900;">
+            AI <span style="color:#4be39a;">PRO</span>
         </div>
-        <div style="font-size:10px;color:#87938c;letter-spacing:2px;">
+        <div style="font-size:10px;color:#87968e;letter-spacing:2px;">
             FOOTBALL INTELLIGENCE
         </div>
     </div>
     """, unsafe_allow_html=True)
 
-    st.markdown("#### MENU")
-
-    if st.button("📅  TERMINARZ", use_container_width=True):
-        st.session_state.page = "TERMINARZ"
-        st.session_state.selected_match = None
-        st.rerun()
-
-    if st.button("🧠  ANALIZA MECZU", use_container_width=True):
-        st.session_state.page = "ANALIZA MECZU"
-        st.rerun()
-
-    if st.button("📚  HISTORIA PROGNOZ", use_container_width=True):
-        st.session_state.page = "HISTORIA"
-        st.rerun()
-
-    st.markdown("---")
-
-    st.markdown("#### STATUS")
-
-    st.markdown(
-        '<span style="color:#49df99;">●</span> Aplikacja aktywna',
-        unsafe_allow_html=True
+    page = st.radio(
+        "MENU",
+        [
+            "📅 TERMINARZ",
+            "🧠 ANALIZA MECZU",
+            "📚 HISTORIA"
+        ],
+        label_visibility="collapsed"
     )
 
-    st.caption("Model matematyczny: Poisson")
-    st.caption("Dane: API Ninjas")
-    st.caption("Baza prognoz: Supabase")
+    st.divider()
 
-    st.markdown("---")
+    league_filter = st.selectbox(
+        "WYBIERZ LIGĘ",
+        ["Wszystkie ligi"] + list(LEAGUES.keys())
+    )
 
-    if st.button("🔄  ODŚWIEŻ DANE", use_container_width=True):
-        st.session_state.matches_cache = []
-        st.session_state.last_refresh = None
+    if st.button("🔄 ODŚWIEŻ DANE", use_container_width=True):
+        get_league_matches.clear()
+        st.session_state.all_matches = []
+        st.session_state.api_errors = {}
         st.rerun()
 
-
-# ============================================================
-# POBIERANIE MECZÓW
-# ============================================================
-
-if not st.session_state.matches_cache:
-    with st.spinner("Pobieranie terminarza i wyników..."):
-        try:
-            matches, api_errors = load_all_matches()
-            st.session_state.matches_cache = matches or []
-            st.session_state.last_refresh = datetime.now(WARSAW)
-
-            if api_errors:
-                st.session_state.api_errors = api_errors
-        except Exception as error:
-            st.session_state.matches_cache = []
-            st.error(f"Nie udało się pobrać danych: {error}")
-
-all_matches = st.session_state.matches_cache
+    st.divider()
+    st.markdown("**STATUS SYSTEMU**")
+    st.markdown(
+        '<span style="color:#4be39a;">●</span> Football AI aktywne',
+        unsafe_allow_html=True
+    )
+    st.caption("API: API Ninjas")
+    st.caption("Model: Poisson")
+    st.caption("Baza: Supabase")
 
 
-# Automatyczne rozliczenie zakończonych spotkań
+# =========================================================
+# POBIERANIE TERMINARZA
+# =========================================================
+
+if not st.session_state.all_matches:
+    with st.spinner("Pobieranie meczów z API Ninjas..."):
+        matches, errors = load_all_matches()
+
+        prepared = []
+
+        for match in matches:
+            try:
+                prepared.append(prepare_match(match, matches))
+            except Exception:
+                continue
+
+        st.session_state.all_matches = prepared
+        st.session_state.api_errors = errors
+        st.session_state.last_refresh = datetime.now(WARSAW)
+
+all_matches = st.session_state.all_matches
+
+# Automatyczne rozliczanie wyników
 if all_matches:
-    settle_predictions(all_matches)
+    settle_predictions([
+        m["original"] for m in all_matches
+    ])
 
 
-# ============================================================
-# STRONA: TERMINARZ
-# ============================================================
+# =========================================================
+# TERMINARZ
+# =========================================================
 
-if st.session_state.page == "TERMINARZ":
+if page == "📅 TERMINARZ":
 
-    st.markdown("## 📅 TERMINARZ MECZÓW")
-    st.caption("Wybierz spotkanie, aby przejść do pełnej analizy.")
+    st.markdown("## 📅 TERMINARZ SPOTKAŃ")
+    st.caption("Wybierz mecz i uruchom analizę statystyczną.")
 
     if not all_matches:
-        st.warning(
-            "Nie udało się pobrać meczów. Sprawdź klucz API Ninjas "
-            "i ustawienia API w sekretach Streamlit."
+        st.error(
+            "Nie udało się pobrać terminarza. "
+            "Sprawdź API_NINJAS_KEY w Secrets."
         )
 
     else:
         today = datetime.now(WARSAW).date()
 
-        filter_col1, filter_col2, filter_col3 = st.columns(3)
+        c1, c2, c3 = st.columns(3)
 
-        with filter_col1:
+        with c1:
             date_filter = st.selectbox(
                 "DATA",
                 ["Wszystkie", "Dzisiaj", "Przyszłe", "Zakończone"]
             )
 
-        with filter_col2:
-            league_filter = st.selectbox(
-                "LIGA",
-                ["Wszystkie"] + sorted(
-                    list({
-                        str(m.get("league") or m.get("competition") or "Inne")
-                        for m in all_matches
-                    })
-                )
-            )
+        with c2:
+            league_options = sorted(set(
+                m["league"] for m in all_matches
+            ))
 
-        with filter_col3:
-            search_team = st.text_input(
+            if league_filter == "Wszystkie ligi":
+                selected_league = st.selectbox(
+                    "LIGA",
+                    ["Wszystkie"] + league_options
+                )
+            else:
+                selected_league = league_filter
+                st.text_input("LIGA", value=selected_league, disabled=True)
+
+        with c3:
+            search = st.text_input(
                 "SZUKAJ DRUŻYNY",
                 placeholder="Np. Arsenal"
             )
 
-        visible_matches = []
+        visible = []
 
         for match in all_matches:
-            match_date = get_match_datetime(match)
-            status = get_match_status(match)
-            home, away = get_match_teams(match)
+            match_date = (
+                datetime.fromisoformat(match["match_date"])
+                if match["match_date"] else None
+            )
 
             if date_filter == "Dzisiaj":
                 if not match_date or match_date.date() != today:
                     continue
 
             elif date_filter == "Przyszłe":
-                if status in ["FINISHED", "FT", "AET", "PEN"]:
+                if is_finished(match["original"]):
                     continue
+
                 if match_date and match_date.date() < today:
                     continue
 
             elif date_filter == "Zakończone":
-                if status not in ["FINISHED", "FT", "AET", "PEN", "MATCH FINISHED"]:
+                if not is_finished(match["original"]):
                     continue
 
-            league = str(
-                match.get("league")
-                or match.get("competition")
-                or "Inne"
-            )
+            if selected_league != "Wszystkie":
+                if match["league"] != selected_league:
+                    continue
 
-            if league_filter != "Wszystkie" and league != league_filter:
-                continue
-
-            if search_team and search_team.lower() not in (
-                home + " " + away
+            if search and search.lower() not in (
+                match["home"] + " " + match["away"]
             ).lower():
                 continue
 
-            visible_matches.append(match)
+            visible.append(match)
 
-        visible_matches.sort(
-            key=lambda m: get_match_datetime(m)
-            or datetime.max.replace(tzinfo=WARSAW)
+        visible.sort(
+            key=lambda x: x["match_date"] or "9999"
         )
 
-        st.markdown(
-            f"**Znalezione spotkania: {len(visible_matches)}**"
-        )
+        st.metric("Znalezione spotkania", len(visible))
 
-        for index, match in enumerate(visible_matches):
-            home, away = get_match_teams(match)
-            match_date = get_match_datetime(match)
-            status = get_match_status(match)
-            home_score, away_score = get_match_score(match)
+        for index, match in enumerate(visible):
+            original = match["original"]
+            home_score, away_score = get_score(original)
 
-            date_text = (
-                match_date.strftime("%d.%m.%Y • %H:%M")
-                if match_date
-                else "Termin nieznany"
-            )
-
-            if status in ["FINISHED", "FT", "AET", "PEN", "MATCH FINISHED"]:
-                status_text = "ZAKOŃCZONY"
-                score_text = (
+            if is_finished(original):
+                score = (
                     f"{home_score} : {away_score}"
-                    if home_score is not None
-                    else "Zakończony"
+                    if home_score is not None else "Zakończony"
                 )
+                status_label = "ZAKOŃCZONY"
             else:
-                status_text = "NADCHODZĄCY"
-                score_text = "VS"
+                score = "VS"
+                status_label = "NADCHODZĄCY"
 
             with st.container(border=True):
                 left, center, right = st.columns([3, 1, 3])
 
                 with left:
-                    st.markdown(f"**{home}**")
+                    st.markdown(f"**{match['home']}**")
 
                 with center:
                     st.markdown(
-                        f"<div style='text-align:center;font-weight:900;"
-                        f"font-size:18px;color:#49df99;'>{score_text}</div>",
+                        f"<div class='match-vs'>{score}</div>",
                         unsafe_allow_html=True
                     )
 
                 with right:
                     st.markdown(
-                        f"<div style='text-align:right;font-weight:700;'>"
-                        f"{away}</div>",
+                        f"<div style='text-align:right;font-weight:800;'>"
+                        f"{match['away']}</div>",
                         unsafe_allow_html=True
                     )
 
-                info_col1, info_col2 = st.columns([2, 1])
+                st.caption(
+                    f"{match['league']} • {match['date']} • {status_label}"
+                )
 
-                with info_col1:
-                    st.caption(f"🕒 {date_text}  •  {status_text}")
+                if st.button(
+                    "🧠 ANALIZUJ MECZ",
+                    key=f"analyze_{match['id']}_{index}",
+                    use_container_width=True
+                ):
+                    st.session_state.selected_match = match
+                    st.session_state.analysis_saved = False
+                    st.session_state.page_override = "ANALIZA"
+                    st.rerun()
 
-                with info_col2:
-                    if st.button(
-                        "ANALIZUJ →",
-                        key=f"analyze_{index}",
-                        use_container_width=True
-                    ):
-                        open_analysis(match)
-                        st.rerun()
+        if st.session_state.api_errors:
+            with st.expander("Informacje o błędach lig"):
+                for league, error in st.session_state.api_errors.items():
+                    st.warning(f"{league}: {error}")
 
 
-# ============================================================
-# STRONA: ANALIZA MECZU
-# ============================================================
+# =========================================================
+# ANALIZA MECZU
+# =========================================================
 
-elif st.session_state.page == "ANALIZA MECZU":
+elif page == "🧠 ANALIZA MECZU" or st.session_state.get("page_override") == "ANALIZA":
 
     st.markdown("## 🧠 ANALIZA MECZU")
-    st.caption("Zaawansowana analiza statystyczna spotkania.")
+
+    if st.session_state.get("page_override") == "ANALIZA":
+        st.session_state.page_override = None
 
     if st.session_state.selected_match is not None:
 
         if st.button("← POWRÓT DO TERMINARZA"):
-            open_calendar()
+            st.session_state.selected_match = None
             st.rerun()
 
-        result = show_analysis(
-            st.session_state.selected_match,
-            all_matches
-        )
+        match = st.session_state.selected_match
+        model = show_analysis(match)
 
-        st.markdown("---")
-        st.markdown("### 💾 Zapisz prognozę")
+        st.divider()
+        st.markdown("### 💾 ZAPIS PROGNOZY")
 
-        if st.button(
-            "ZAPISZ PROGNOZĘ W HISTORII",
-            type="primary",
-            use_container_width=True
-        ):
-            prediction_to_save = {
-                "home_team": result["home_team"],
-                "away_team": result["away_team"],
-                "prediction": result["prediction"],
-                "confidence": result["confidence"],
-                "expected_home": result["expected_home"],
-                "expected_away": result["expected_away"],
-                "top_score": result["top_score"],
-                "settled": False
-            }
+        if not st.session_state.analysis_saved:
 
-            success = save_prediction(prediction_to_save)
+            if st.button(
+                "ZAPISZ PROGNOZĘ W HISTORII",
+                type="primary",
+                use_container_width=True
+            ):
 
-            if success:
-                st.success("Prognoza została zapisana.")
-            else:
-                st.error(
-                    "Nie udało się zapisać prognozy. "
-                    "Sprawdź połączenie z Supabase."
-                )
+                winner = max([
+                    ("1", model["home_win"]),
+                    ("X", model["draw"]),
+                    ("2", model["away_win"])
+                ], key=lambda x: x[1])[0]
+
+                data = {
+                    "fixture_id": str(match["id"]),
+                    "league": match["league"],
+                    "match_date": match["match_date"],
+                    "home_team": match["home"],
+                    "away_team": match["away"],
+                    "predicted_home_goals": float(model["home_goals"]),
+                    "predicted_away_goals": float(model["away_goals"]),
+                    "prediction_1x2": winner,
+                    "prediction_btts": (
+                        "TAK" if model["btts"] >= 0.5 else "NIE"
+                    ),
+                    "prediction_over25": (
+                        "TAK" if model["over_25"] >= 0.5 else "NIE"
+                    ),
+                    "status": "pending"
+                }
+
+                if save_prediction(data):
+                    st.session_state.analysis_saved = True
+                    st.success("Prognoza została zapisana!")
+                    st.rerun()
+
+        else:
+            st.success("Ta prognoza została już zapisana.")
 
     else:
-        st.info(
-            "Wybierz mecz z terminarza, aby uruchomić analizę."
-        )
-
-        if st.button("PRZEJDŹ DO TERMINARZA", type="primary"):
-            open_calendar()
+        st.info("Wybierz mecz z terminarza.")
+        if st.button("PRZEJDŹ DO TERMINARZA"):
             st.rerun()
 
 
-# ============================================================
-# STRONA: HISTORIA PROGNOZ
-# ============================================================
+# =========================================================
+# HISTORIA PROGNOZ
+# =========================================================
 
-elif st.session_state.page == "HISTORIA":
+elif page == "📚 HISTORIA":
 
     st.markdown("## 📚 HISTORIA PROGNOZ")
-    st.caption("Zapisane analizy i rozliczone typy.")
+    st.caption("Wszystkie zapisane analizy i ich wyniki.")
 
     history = load_history()
 
     if not history:
-        st.info(
-            "Historia jest pusta. Zapisz pierwszą prognozę w zakładce Analiza meczu."
-        )
+        st.info("Nie ma jeszcze zapisanych prognoz.")
 
     else:
         total = len(history)
-        settled = [
-            p for p in history
-            if p.get("settled") in [True, "true", "True", 1]
+
+        finished = [
+            x for x in history
+            if x.get("status") == "finished"
         ]
 
-        correct = [
-            p for p in settled
-            if p.get("correct") in [True, "true", "True", 1]
-        ]
+        pending = total - len(finished)
+
+        correct = 0
+
+        for item in finished:
+            home_goals = item.get("actual_home_goals")
+            away_goals = item.get("actual_away_goals")
+
+            if home_goals is None or away_goals is None:
+                continue
+
+            actual = (
+                "1" if home_goals > away_goals
+                else "X" if home_goals == away_goals
+                else "2"
+            )
+
+            if actual == item.get("prediction_1x2"):
+                correct += 1
 
         accuracy = (
-            len(correct) / len(settled) * 100
-            if settled else 0
+            correct / len(finished) * 100
+            if finished else 0
         )
 
-        metric1, metric2, metric3 = st.columns(3)
+        c1, c2, c3, c4 = st.columns(4)
 
-        metric1.metric("WSZYSTKIE PROGNOZY", total)
-        metric2.metric("ROZLICZONE", len(settled))
-        metric3.metric("SKUTECZNOŚĆ", f"{accuracy:.1f}%")
+        c1.metric("WSZYSTKIE", total)
+        c2.metric("ZAKOŃCZONE", len(finished))
+        c3.metric("OCZEKUJĄCE", pending)
+        c4.metric("SKUTECZNOŚĆ 1X2", f"{accuracy:.1f}%")
 
-        st.markdown("---")
+        st.divider()
 
-        for index, prediction in enumerate(history):
+        rows = []
 
-            home = prediction.get("home_team", "Gospodarze")
-            away = prediction.get("away_team", "Goście")
-            predicted = prediction.get("prediction", "-")
-            confidence = prediction.get("confidence", "-")
+        for item in history:
+            actual_home = item.get("actual_home_goals")
+            actual_away = item.get("actual_away_goals")
 
-            is_settled = prediction.get("settled") in [
-                True, "true", "True", 1
-            ]
+            actual_score = (
+                f"{actual_home}:{actual_away}"
+                if actual_home is not None and actual_away is not None
+                else "-"
+            )
 
-            if is_settled:
-                is_correct = prediction.get("correct") in [
-                    True, "true", "True", 1
-                ]
+            rows.append({
+                "Data": item.get("match_date", ""),
+                "Liga": item.get("league", ""),
+                "Mecz": (
+                    f"{item.get('home_team', '')} - "
+                    f"{item.get('away_team', '')}"
+                ),
+                "Prognoza 1X2": item.get("prediction_1x2", ""),
+                "BTTS": item.get("prediction_btts", ""),
+                "Over 2.5": item.get("prediction_over25", ""),
+                "Wynik": actual_score,
+                "Status": item.get("status", "")
+            })
 
-                result_label = (
-                    "TRAFIONA" if is_correct else "NIETRAFIONA"
-                )
-
-                result_color = (
-                    "#49df99" if is_correct else "#ff7180"
-                )
-            else:
-                result_label = "OCZEKUJE"
-                result_color = "#f3ca60"
-
-            with st.container(border=True):
-
-                col1, col2 = st.columns([3, 1])
-
-                with col1:
-                    st.markdown(f"**{home} — {away}**")
-                    st.caption(
-                        f"Prognoza: {predicted}  •  "
-                        f"Pewność modelu: {confidence}%"
-                    )
-
-                    actual_score = prediction.get("actual_score")
-
-                    if actual_score:
-                        st.caption(f"Wynik końcowy: {actual_score}")
-
-                with col2:
-                    st.markdown(
-                        f"<div style='text-align:right;font-size:12px;"
-                        f"font-weight:900;color:{result_color};'>"
-                        f"{result_label}</div>",
-                        unsafe_allow_html=True
-                    )
+        st.dataframe(
+            pd.DataFrame(rows),
+            use_container_width=True,
+            hide_index=True
+        )
 
 
-# ============================================================
+# =========================================================
 # STOPKA
-# ============================================================
+# =========================================================
 
-st.markdown("---")
+st.divider()
 
-st.markdown(
-    """
-    <div style="text-align:center;padding:15px 0;color:#77847c;">
-        <div style="font-size:13px;font-weight:900;letter-spacing:3px;">
-            FOOTBALL <span style="color:#49df99;">AI PRO</span>
-        </div>
-        <div style="font-size:10px;margin-top:6px;">
-            ANALIZA STATYSTYCZNA • MODEL POISSONA • HISTORIA PROGNOZ
-        </div>
-        <div style="font-size:10px;margin-top:8px;">
-            Prognozy mają charakter informacyjny i nie gwarantują wyników.
-        </div>
+st.markdown("""
+<div style="text-align:center;padding:15px;color:#829188;">
+    <div style="font-size:14px;font-weight:900;letter-spacing:3px;">
+        FOOTBALL <span style="color:#4be39a;">AI PRO</span>
     </div>
-    """,
-    unsafe_allow_html=True
-)
+    <div style="font-size:10px;margin-top:7px;">
+        API NINJAS • MODEL POISSONA • SUPABASE
+    </div>
+    <div style="font-size:10px;margin-top:8px;">
+        Prognozy mają charakter informacyjny i nie gwarantują wyników.
+    </div>
+</div>
+""", unsafe_allow_html=True)
