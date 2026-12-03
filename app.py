@@ -438,7 +438,9 @@ def get_score(match):
         return int(home), int(away)
     except Exception:
         return None, None
-        # =========================================================
+
+
+# =========================================================
 # INDEKS FORMY DRUŻYN
 # =========================================================
 
@@ -812,7 +814,6 @@ def settle_predictions(matches):
     now = datetime.now(WARSAW)
     last_check = st.session_state.get("last_settlement_check")
 
-    # Nie odpytywać Supabase przy każdym kliknięciu.
     if last_check and (now - last_check).total_seconds() < 600:
         return
 
@@ -892,16 +893,21 @@ for key, value in DEFAULTS.items():
         st.session_state[key] = value
 
 
+# CALLBACKI - ZMIANA STRON
+# Zmiany nav_page wykonują się przed ponownym utworzeniem widgetu.
+
 def open_analysis(match):
-    st.session_state.selected_match = match
-    st.session_state.analysis_saved = False
-    st.session_state.nav_page = "🧠 ANALIZA MECZU"
+    st.session_state["selected_match"] = match
+    st.session_state["analysis_saved"] = False
+    st.session_state["nav_page"] = "🧠 ANALIZA MECZU"
 
 
 def back_to_calendar():
-    st.session_state.selected_match = None
-    st.session_state.nav_page = "📅 TERMINARZ"
-    # =========================================================
+    st.session_state["selected_match"] = None
+    st.session_state["nav_page"] = "📅 TERMINARZ"
+
+
+# =========================================================
 # MENU BOCZNE
 # =========================================================
 
@@ -998,7 +1004,6 @@ all_matches = st.session_state.all_matches
 # =========================================================
 
 if all_matches:
-    # Ograniczenie częstotliwości sprawdzania do raz na 10 minut.
     settle_predictions([
         match["original"]
         for match in all_matches
@@ -1119,7 +1124,7 @@ if page == "📅 TERMINARZ":
         st.metric("Znalezione spotkania", len(visible))
 
         # -------------------------------------------------
-        # PAGINACJA - MAKSYMALNIE 20 MECZÓW
+        # PAGINACJA
         # -------------------------------------------------
 
         total_matches = len(visible)
@@ -1192,13 +1197,14 @@ if page == "📅 TERMINARZ":
                         f"{match['league']} • {match['date']} • {status_label}"
                     )
 
-                    if st.button(
+                    # POPRAWIONY CALLBACK ANALIZY
+                    st.button(
                         "🧠 ANALIZUJ MECZ",
                         key=f"analyze_{match['id']}_{start_index + index}",
-                        use_container_width=True
-                    ):
-                        open_analysis(match)
-                        st.rerun()
+                        use_container_width=True,
+                        on_click=open_analysis,
+                        args=(match,)
+                    )
 
             # -------------------------------------------------
             # PRZYCISKI STRON
@@ -1252,9 +1258,11 @@ elif page == "🧠 ANALIZA MECZU":
 
     if st.session_state.selected_match is not None:
 
-        if st.button("← POWRÓT DO TERMINARZA"):
-            back_to_calendar()
-            st.rerun()
+        # POPRAWIONY CALLBACK POWROTU
+        st.button(
+            "← POWRÓT DO TERMINARZA",
+            on_click=back_to_calendar
+        )
 
         match = st.session_state.selected_match
         model = show_analysis(match)
@@ -1305,9 +1313,11 @@ elif page == "🧠 ANALIZA MECZU":
     else:
         st.info("Wybierz mecz z terminarza.")
 
-        if st.button("PRZEJDŹ DO TERMINARZA"):
-            back_to_calendar()
-            st.rerun()
+        # POPRAWIONY CALLBACK PRZEJŚCIA DO TERMINARZA
+        st.button(
+            "PRZEJDŹ DO TERMINARZA",
+            on_click=back_to_calendar
+        )
 
 
 # =========================================================
